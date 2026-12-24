@@ -705,7 +705,11 @@ public final class JHexView extends JComponent {
 		// print their hex value to the hex view.
 		for (int i = 0; i < bytesToDraw; i++, currentOffset++) {
 
-			final ColoredRange range = findColoredRange(currentOffset);
+			// Position of the byte in the data. It differs from i if bytes are flipped.
+			final int dataPosition = (int) (flipPosition(getFirstVisibleByte() + i) - getFirstVisibleByte());
+			final long dataOffset = getFirstVisibleOffset() + dataPosition;
+
+			final ColoredRange range = findColoredRange(dataOffset);
 
 			if (i != 0) {
 				if (i % m_bytesPerRow == 0) {
@@ -733,7 +737,7 @@ public final class JHexView extends JComponent {
 					// Choose the right color for the hex view
 					g.setColor(evenColumn ? m_fontColorHex1 : m_fontColorHex2);
 				}
-				else if (range != null && range.containsOffset(currentOffset)) {
+				else if (range != null && range.containsOffset(dataOffset)) {
 					final Color bgColor = range.getBackgroundColor();
 
 					if (bgColor != null) {
@@ -744,9 +748,9 @@ public final class JHexView extends JComponent {
 					g.setColor(range.getColor() != null ? range.getColor() : (evenColumn ? m_fontColorHex1 : m_fontColorHex2));
 				}
 				else {
-					if (m_colormap != null && m_colormap.colorize(data, i)) {
-						final Color backgroundColor = m_colormap.getBackgroundColor(data, i);
-						final Color foregroundColor = m_colormap.getForegroundColor(data, i);
+					if (m_colormap != null && m_colormap.colorize(data, dataPosition)) {
+						final Color backgroundColor = m_colormap.getBackgroundColor(data, dataPosition);
+						final Color foregroundColor = m_colormap.getForegroundColor(data, dataPosition);
 
 						if (backgroundColor != null) {
 							g.setColor(backgroundColor);
@@ -766,8 +770,6 @@ public final class JHexView extends JComponent {
 			}
 
 			if (m_status == DefinitionStatus.DEFINED) {
-				final int dataPosition = (int) (flipPosition(getFirstVisibleByte() + i) - getFirstVisibleByte());
-
 				// Print the data
 				drawCharacters(g, HEX_BYTES[data[dataPosition] & 0xFF], x, y);
 			}

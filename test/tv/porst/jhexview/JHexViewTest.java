@@ -535,4 +535,50 @@ class JHexViewTest {
 		onEdt(() -> view.getMouseListeners()[0].mousePressed(event));
 		assertEquals(Arrays.asList(0x1001L, 0x1001L), offsets);
 	}
+
+	private static final byte[] TEXT = { 'a', 'b', 'c', 'd', 'e', 'f', 'g' };
+
+	/** The order in which flipped columns of four bytes show the text. */
+	private static final byte[] FLIPPED_TEXT = { 'd', 'c', 'b', 'a', 'g', 'f', 'e' };
+
+	/** Draws the hex view and the ASCII view in columns of four bytes. */
+	private int[][] draw(final byte[] bytes, final boolean flip, final Block setup) throws Exception {
+		open(new Provider(0x1002, bytes), 0x1002, 100);
+		onEdt(() -> {
+			view.setBytesPerColumn(4);
+			view.setFlipBytes(flip);
+			setup.run();
+		});
+		final BufferedImage image = paint();
+		final int width = view.getHexViewWidth();
+		onEdt(view::dispose);
+		return new int[][] { pixels(image, 80, width - 5), pixels(image, 80 + width, 200) };
+	}
+
+	@Test
+	void rangesColorTheSameBytesInBothViewsIfBytesAreFlipped() throws Exception {
+		final int[][] actual = draw(TEXT, true, () -> view.colorize(0, 0x1002, 2, Color.RED, Color.CYAN));
+		assertArrayEquals(draw(FLIPPED_TEXT, false, () -> view.colorize(0, 0x1004, 2, Color.RED, Color.CYAN))[0], actual[0]);
+		assertArrayEquals(draw(TEXT, false, () -> view.colorize(0, 0x1002, 2, Color.RED, Color.CYAN))[1], actual[1]);
+	}
+
+	@Test
+	void colormapsColorTheSameBytesInBothViewsIfBytesAreFlipped() throws Exception {
+		final IColormap colormap = new IColormap() {
+			public boolean colorize(final byte[] data, final long offset) {
+				return data[(int) offset] == 'a' || data[(int) offset] == 'e';
+			}
+
+			public Color getBackgroundColor(final byte[] data, final long offset) {
+				return data[(int) offset] == 'a' ? Color.CYAN : Color.PINK;
+			}
+
+			public Color getForegroundColor(final byte[] data, final long offset) {
+				return Color.RED;
+			}
+		};
+		final int[][] actual = draw(TEXT, true, () -> view.setColormap(colormap));
+		assertArrayEquals(draw(FLIPPED_TEXT, false, () -> view.setColormap(colormap))[0], actual[0]);
+		assertArrayEquals(draw(TEXT, false, () -> view.setColormap(colormap))[1], actual[1]);
+	}
 }
