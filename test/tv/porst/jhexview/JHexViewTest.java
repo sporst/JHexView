@@ -766,7 +766,7 @@ class JHexViewTest {
 				mouse(MouseEvent.MOUSE_PRESSED, asciiX(5), y);
 				mouse(MouseEvent.MOUSE_DRAGGED, asciiX(9), y);
 				assertEquals(32, view.getFirstVisibleOffset(), "y: " + y);
-				assertSelection(32 + 16 * row + 5, 32 + 16 * row + 9, 8);
+				assertSelection(32 + 16 * row + 5, 32 + 16 * row + 10, 10);
 			}
 		}
 	}
@@ -819,5 +819,47 @@ class JHexViewTest {
 		assertEquals(2, view.getSelectionLength());
 		type('\u00E9'); // e with acute
 		assertArrayEquals(new byte[] { (byte) 0xE9, 0 }, provider.bytes);
+	}
+
+	@Test
+	void draggingInTheAsciiViewIncludesTheCharacterUnderTheMouse() throws Exception {
+		open(new Provider(0, new byte[16 + 8]), 0, 300);
+		final int row = 12;
+		final int lastRow = row + new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).getGraphics().getFontMetrics(view.getFont()).getHeight();
+
+		mouse(MouseEvent.MOUSE_PRESSED, asciiX(5), row);
+		mouse(MouseEvent.MOUSE_DRAGGED, asciiX(5) + 1, row);
+		assertSelection(5, 5, 0); // An imprecise click
+		mouse(MouseEvent.MOUSE_DRAGGED, asciiX(5) + charWidth() / 2 + 1, row);
+		assertSelection(5, 6, 2);
+		mouse(MouseEvent.MOUSE_DRAGGED, asciiX(9), row);
+		assertSelection(5, 10, 10);
+		mouse(MouseEvent.MOUSE_DRAGGED, asciiX(5), row);
+		assertSelection(5, 5, 0);
+		mouse(MouseEvent.MOUSE_DRAGGED, asciiX(2), row);
+		assertSelection(2, 5, -6);
+
+		// Beside the row
+		mouse(MouseEvent.MOUSE_DRAGGED, asciiX(20), row);
+		assertSelection(5, 16, 22);
+		mouse(MouseEvent.MOUSE_DRAGGED, asciiX(0) - 50, row);
+		assertSelection(0, 5, -10);
+
+		// The end of the data and the empty area behind it
+		mouse(MouseEvent.MOUSE_DRAGGED, asciiX(7), lastRow);
+		assertSelection(5, 24, 38);
+		mouse(MouseEvent.MOUSE_DRAGGED, asciiX(12), lastRow);
+		assertSelection(5, 24, 38);
+		mouse(MouseEvent.MOUSE_DRAGGED, asciiX(3), 200);
+		assertSelection(5, 24, 38);
+	}
+
+	@Test
+	void draggingFromOutsideTheTextSelectsNothing() throws Exception {
+		open(new Provider(0, new byte[64]), 0, 300);
+		mouse(MouseEvent.MOUSE_PRESSED, asciiX(5), 12);
+		mouse(MouseEvent.MOUSE_PRESSED, asciiX(20), 12);
+		mouse(MouseEvent.MOUSE_DRAGGED, asciiX(22), 12);
+		assertEquals(0, view.getSelectionLength());
 	}
 }

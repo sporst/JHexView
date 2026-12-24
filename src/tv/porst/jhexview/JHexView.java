@@ -331,6 +331,12 @@ public final class JHexView extends JComponent {
 
 	private long m_lastHighlightedNibble;
 
+	/**
+	 * The x coordinate where the mouse was pressed or -1 if it was not pressed
+	 * on any data.
+	 */
+	private int m_dragStartX = -1;
+
 	private IColormap m_colormap;
 
 	private Color m_selectionColor = Color.YELLOW;
@@ -2644,6 +2650,33 @@ public final class JHexView extends JComponent {
 		public void mouseClicked(final MouseEvent arg0) {
 		}
 
+		/**
+		 * Selects everything from the pressed character to the character under
+		 * the mouse. Beside or below the text, the closest character is used.
+		 */
+		private void dragInAsciiView(final int x, final int y) {
+
+			if (m_dragStartX == -1 || m_dataProvider.getDataLength() == 0) {
+				return;
+			}
+
+			final int column = (x - getAsciiViewLeft() - m_paddingAsciiLeft) / m_charWidth;
+			final int row = (y - (m_paddingTop - m_charHeight)) / m_rowHeight;
+
+			final long character = Math.min(m_dataProvider.getDataLength() - 1,
+					getEarlierBytes() + (long) row * m_bytesPerRow + Math.max(0, Math.min(column, m_bytesPerRow - 1)));
+
+			final long length = 2 * character - getSelectionStart();
+
+			if (length == 0 && Math.abs(x - m_dragStartX) < m_charWidth / 2) {
+				// The mouse often moves a bit during a click.
+				setSelectionLength(0);
+			}
+			else {
+				setSelectionLength(length >= 0 ? length + 2 : length);
+			}
+		}
+
 		public void mouseDragged(final MouseEvent arg0) {
 
 			if (!isEnabled() || m_dataProvider == null) {
@@ -2673,6 +2706,11 @@ public final class JHexView extends JComponent {
 				setSelectionLength(getSelectionLength() + 2 * m_bytesPerRow);
 			}
 			else {
+				if (m_activeView == Views.ASCII_VIEW) {
+					dragInAsciiView(x, y);
+					return;
+				}
+
 				final long position = getNibbleAtCoordinate(x, y);
 
 				if (position != -1) {
@@ -2713,6 +2751,8 @@ public final class JHexView extends JComponent {
 				final int y = event.getY();
 
 				final long position = getNibbleAtCoordinate(x, y);
+
+				m_dragStartX = position != -1 ? x : -1;
 
 				if (position != -1) {
 
