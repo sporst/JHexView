@@ -296,6 +296,12 @@ public final class JHexView extends JComponent {
 	private boolean m_firstDraw = true;
 
 	/**
+	 * Flag that indicates whether the component is undefined and disabled only
+	 * because the data provider did not have the data yet.
+	 */
+	private boolean m_waitingForData = false;
+
+	/**
 	 * Default internal listener that is used to handle various events.
 	 */
 	private final InternalListener m_listener = new InternalListener();
@@ -1667,13 +1673,10 @@ public final class JHexView extends JComponent {
 				// component's status to UNDEFINED and create a timer that
 				// periodically rechecks if the missing data is finally available.
 
-				setDefinitionStatus(DefinitionStatus.UNDEFINED);
+				setDefinitionStatus(DefinitionStatus.UNDEFINED); // Stops the old timer.
 				setEnabled(false);
 
-				if (m_updateTimer != null) {
-					m_updateTimer.setRepeats(false);
-					m_updateTimer.stop();
-				}
+				m_waitingForData = true;
 
 				m_updateTimer = new Timer(1000, new WaitingForDataAction(getFirstVisibleOffset(), bytesToDraw));
 				m_updateTimer.setRepeats(true);
@@ -2267,6 +2270,11 @@ public final class JHexView extends JComponent {
 
 		m_dataProvider = data;
 
+		if (m_waitingForData) {
+			// The new data has nothing to do with the missing data.
+			showAvailableData();
+		}
+
 		/**
 		 * Add a data listener to the new data source so that the
 		 * component can be updated when the data changes.
@@ -2297,9 +2305,31 @@ public final class JHexView extends JComponent {
 			throw new NullPointerException("Error: Definition status can't be null");
 		}
 
+		stopWaitingForData();
+
 		m_status = status;
 
 		repaint();
+	}
+
+	/**
+	 * Ends the state that was entered because data was missing.
+	 */
+	private void stopWaitingForData() {
+
+		m_waitingForData = false;
+
+		if (m_updateTimer != null) {
+			m_updateTimer.stop();
+		}
+	}
+
+	/**
+	 * Shows real data again after the component waited for missing data.
+	 */
+	private void showAvailableData() {
+		setDefinitionStatus(DefinitionStatus.DEFINED);
+		setEnabled(true);
 	}
 
 	/**
@@ -2992,10 +3022,7 @@ public final class JHexView extends JComponent {
 			}
 			else if (m_dataProvider.hasData(m_offset, m_size)) {
 
-				JHexView.this.setEnabled(true);
-				setDefinitionStatus(DefinitionStatus.DEFINED);
-
-				((Timer) arg0.getSource()).stop();
+				showAvailableData();
 			}
 			else if (!m_dataProvider.keepTrying()) {
 				((Timer) arg0.getSource()).stop();

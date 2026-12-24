@@ -1062,4 +1062,52 @@ class JHexViewTest {
 		paint();
 		assertTrue(view.getHexViewWidth() != 400);
 	}
+
+	/** Data that is only available after it was loaded. */
+	private static class LoadingProvider extends Provider {
+		volatile boolean loaded = false;
+		volatile boolean loading;
+
+		LoadingProvider(final boolean loading) {
+			super(0, new byte[64]);
+			this.loading = loading;
+		}
+
+		public boolean hasData(final long start, final int size) {
+			return loaded;
+		}
+
+		public boolean keepTrying() {
+			return loading;
+		}
+	}
+
+	/** Waits until the view has checked again if the data is available. */
+	private static void waitForCheck() throws Exception {
+		Thread.sleep(1200);
+		onEdt(() -> { });
+	}
+
+	@Test
+	void newDataIsShownIfThePreviousDataWasMissing() throws Exception {
+		open(new LoadingProvider(false), 0, 300);
+		waitForCheck(); // The provider gives up.
+		assertEquals(DefinitionStatus.UNDEFINED, view.getDefinitionStatus());
+
+		onEdt(() -> view.setData(new Provider(0, new byte[64])));
+		paint();
+		assertEquals(DefinitionStatus.DEFINED, view.getDefinitionStatus());
+		assertTrue(view.isEnabled());
+	}
+
+	@Test
+	void newDataStaysUndefinedIfTheProgramWantsIt() throws Exception {
+		open(new LoadingProvider(true), 0, 300);
+		onEdt(() -> {
+			view.setDefinitionStatus(DefinitionStatus.UNDEFINED);
+			view.setData(new Provider(0, new byte[64]));
+		});
+		waitForCheck();
+		assertEquals(DefinitionStatus.UNDEFINED, view.getDefinitionStatus());
+	}
 }
