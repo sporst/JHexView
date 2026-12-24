@@ -2411,11 +2411,14 @@ public final class JHexView extends JComponent {
 
 			moveCaretForEdit(pos);
 
-			final byte[] data = m_dataProvider.getData(getCurrentOffset(), 1);
+			// Unlike in the hex view, bytes are never flipped in the ASCII view.
+			final long offset = m_baseAddress + pos / 2;
+
+			final byte[] data = m_dataProvider.getData(offset, 1);
 
 			data[0] = (byte) arg0.getKeyChar();
 
-			m_dataProvider.setData(getCurrentOffset(), data);
+			m_dataProvider.setData(offset, data);
 
 			setSelectionStart(getSelectionStart() + 2);
 		}

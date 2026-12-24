@@ -407,4 +407,19 @@ class JHexViewTest {
 		open(new SimpleDataProvider(new byte[64]), 0x1000, 300);
 		assertEquals(DefinitionStatus.UNDEFINED, view.getDefinitionStatus());
 	}
+
+	@Test
+	void typingTextWithFlippedBytesChangesTheCharacterAtTheCaret() throws Exception {
+		final Provider provider = new Provider(0x1000, new byte[8]);
+		open(provider, 0x1000, 300);
+		onEdt(() -> {
+			view.setBytesPerColumn(4);
+			view.setFlipBytes(true);
+		});
+		press("TAB");
+		type('a');
+		type('b');
+		type('c');
+		assertArrayEquals(new byte[] { 'a', 'b', 'c', 0, 0, 0, 0, 0 }, provider.bytes);
+	}
 }
