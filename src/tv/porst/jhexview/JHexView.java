@@ -2174,6 +2174,7 @@ public final class JHexView extends JComponent {
 	 * Sets the current data provider.
 	 *
 	 * It is valid to pass null as the new data provider. This clears the display.
+	 * The caret moves to the start of the data and the selection is cleared.
 	 *
 	 * @param data The new data provider.
 	 */
@@ -2196,7 +2197,7 @@ public final class JHexView extends JComponent {
 			m_dataProvider.addListener(m_listener);
 		}
 
-		setCurrentPosition(0);
+		moveCaret(0);
 
 		setScrollBarMaximum();
 

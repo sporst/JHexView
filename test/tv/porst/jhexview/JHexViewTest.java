@@ -736,4 +736,17 @@ class JHexViewTest {
 		});
 		assertSelection(0x1002, 0x1005, 6);
 	}
+
+	@Test
+	void newDataClearsTheSelection() throws Exception {
+		open(new Provider(0x1000, new byte[64]), 0x1000, 300);
+		select(4, 100);
+		onEdt(() -> view.setData(new Provider(0x1000, new byte[4])));
+		assertSelection(0x1000, 0x1000, 0);
+		assertEquals(0x1000, view.getCurrentOffset());
+
+		select(2, 4);
+		onEdt(() -> view.setData(null));
+		assertSelection(0x1000, 0x1000, 0);
+	}
 }
