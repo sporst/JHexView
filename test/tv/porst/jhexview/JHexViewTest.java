@@ -392,4 +392,19 @@ class JHexViewTest {
 		type('A');
 		assertEquals(0, view.getFirstVisibleOffset());
 	}
+
+	@Test
+	void simpleDataCanBeShownAndEditedAtABaseAddress() throws Exception {
+		final byte[] bytes = new byte[64];
+		open(new SimpleDataProvider(bytes, 0x1000), 0x1000, 300);
+		onEdt(() -> view.setCurrentOffset(0x1001));
+		type('A');
+		assertEquals((byte) 0xA0, bytes[1]);
+	}
+
+	@Test
+	void simpleDataAtTheWrongAddressIsShownAsUndefined() throws Exception {
+		open(new SimpleDataProvider(new byte[64]), 0x1000, 300);
+		assertEquals(DefinitionStatus.UNDEFINED, view.getDefinitionStatus());
+	}
 }
