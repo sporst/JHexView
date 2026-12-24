@@ -1400,6 +1400,17 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Clears the selection and moves the caret.
+	 *
+	 * @param newPosition The new position of the caret.
+	 */
+	private void moveCaret(final long newPosition) {
+		m_selectionLength = 0; // setCurrentPosition notifies the listeners.
+		setCurrentPosition(newPosition);
+		repaint();
+	}
+
+	/**
 	 * Moves the current position of the caret and notifies the listeners
 	 * about the position change.
 	 *
@@ -1920,7 +1931,7 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
-	 * Scrolls to a given offset.
+	 * Moves the caret to a given offset, scrolls to it and clears the selection.
 	 *
 	 * @param offset The offset to scroll to.
 	 *
@@ -1933,6 +1944,11 @@ public final class JHexView extends JComponent {
 		}
 
 		if (getCurrentOffset() == offset) {
+
+			if (getSelectionLength() != 0) {
+				moveCaret(getCurrentNibble());
+				return;
+			}
 
 			if (!isPositionVisible(getSelectionStart())) {
 				scrollToPosition(getSelectionStart());
@@ -1947,7 +1963,7 @@ public final class JHexView extends JComponent {
 			throw new IllegalArgumentException("Error: Invalid offset");
 		}
 
-		setCurrentPosition(getCaretPosition(offset));
+		moveCaret(getCaretPosition(offset));
 	}
 
 	/**
@@ -2137,7 +2153,7 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
-	 * Sets the caret to a new offset.
+	 * Sets the caret to a new offset and clears the selection.
 	 *
 	 * @param offset The new offset.
 	 */
@@ -2151,7 +2167,7 @@ public final class JHexView extends JComponent {
 			throw new IllegalArgumentException("Error: Invalid offset");
 		}
 
-		setCurrentPosition(getCaretPosition(offset));
+		moveCaret(getCaretPosition(offset));
 	}
 
 	/**

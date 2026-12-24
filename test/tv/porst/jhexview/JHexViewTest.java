@@ -2,6 +2,7 @@ package tv.porst.jhexview;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
@@ -698,5 +699,41 @@ class JHexViewTest {
 			assertEquals(0x1009, this.view.getCurrentOffset());
 			press("TAB");
 		}
+	}
+
+	@Test
+	void movingTheCaretClearsTheSelection() throws Exception {
+		open(new Provider(0x1000, new byte[8]), 0x1000, 300);
+		select(4, 6);
+		onEdt(() -> view.setCurrentOffset(0x1001));
+		assertEquals(0, view.getSelectionLength());
+		assertEquals(0x1001, view.getCurrentOffset());
+
+		select(4, -4);
+		onEdt(() -> view.gotoOffset(0x1003));
+		assertEquals(0, view.getSelectionLength());
+		assertEquals(0x1003, view.getCurrentOffset());
+
+		// The caret is already there, at the end of the selection.
+		select(4, 6);
+		onEdt(() -> view.gotoOffset(0x1005));
+		assertEquals(0, view.getSelectionLength());
+		assertEquals(0x1005, view.getCurrentOffset());
+
+		select(4, 12);
+		onEdt(() -> view.gotoOffset(0x1008));
+		assertEquals(0, view.getSelectionLength());
+		assertEquals(0x1008, view.getCurrentOffset());
+	}
+
+	@Test
+	void invalidOffsetsKeepTheSelection() throws Exception {
+		open(new Provider(0x1000, new byte[8]), 0x1000, 300);
+		select(4, 6);
+		onEdt(() -> {
+			assertThrows(IllegalArgumentException.class, () -> view.setCurrentOffset(0x1009));
+			assertThrows(IllegalArgumentException.class, () -> view.gotoOffset(0x1009));
+		});
+		assertSelection(0x1002, 0x1005, 6);
 	}
 }
