@@ -1141,4 +1141,25 @@ class JHexViewTest {
 		assertEquals(DefinitionStatus.DEFINED, view.getDefinitionStatus());
 		assertTrue(view.isEnabled());
 	}
+
+	@Test
+	void listenersCanBeRemovedWhileTheyAreNotified() throws Exception {
+		open(new Provider(0, new byte[64]), 0, 300);
+		final List<String> calls = new ArrayList<String>();
+		final IHexViewListener once = new IHexViewListener() {
+			public void selectionChanged(final long start, final long length) {
+				calls.add("once");
+				view.removeHexListener(this);
+			}
+		};
+		onEdt(() -> {
+			view.addHexListener(once);
+			view.addHexListener((start, length) -> calls.add("always"));
+			view.addHexListener((start, length) -> calls.add("always"));
+			view.setSelectionLength(2);
+		});
+		assertEquals(Arrays.asList("once", "always", "always"), calls);
+		onEdt(() -> view.setSelectionLength(4));
+		assertEquals(5, calls.size());
+	}
 }

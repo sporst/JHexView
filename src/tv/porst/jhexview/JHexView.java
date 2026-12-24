@@ -22,8 +22,9 @@ import java.awt.event.MouseMotionListener;
 import java.awt.event.MouseWheelEvent;
 import java.awt.event.MouseWheelListener;
 import java.awt.image.BufferedImage;
-import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import javax.swing.AbstractAction;
 import javax.swing.ActionMap;
@@ -72,7 +73,8 @@ public final class JHexView extends JComponent {
 	 * List of listeners that are notified if something happens in the
 	 * hex panel component.
 	 */
-	private final ArrayList<IHexViewListener> m_listeners = new ArrayList<IHexViewListener>();
+	// Listeners can be added or removed while they are notified.
+	private final List<IHexViewListener> m_listeners = new CopyOnWriteArrayList<IHexViewListener>();
 
 	/**
 	 * The data set that is displayed in the component.
