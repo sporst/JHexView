@@ -2151,11 +2151,21 @@ public final class JHexView extends JComponent {
 			throw new IllegalArgumentException("Error: Value must be positive");
 		}
 
+		final int firstVisibleByte = getFirstVisibleByte();
+		final boolean caretVisible = isPositionVisible(getCurrentNibble());
+
 		m_bytesPerRow = value;
 
 		updateHexViewWidth();
 		updatePreferredSize();
 		setScrollBarMaximum();
+
+		// Keep showing the same data.
+		m_scrollbar.setValue(firstVisibleByte / m_bytesPerRow);
+
+		if (caretVisible) {
+			scrollToCaret();
+		}
 
 		repaint();
 	}

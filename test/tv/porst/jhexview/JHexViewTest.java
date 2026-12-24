@@ -916,4 +916,24 @@ class JHexViewTest {
 		assertEquals(5, view.getCurrentOffset());
 		paint();
 	}
+
+	@Test
+	void changingTheBytesPerRowKeepsTheVisibleData() throws Exception {
+		open(new Provider(0, new byte[6400]), 0, 150);
+		onEdt(() -> view.gotoOffset(1600));
+		for (final int bytesPerRow : new int[] { 32, 8, 16 }) {
+			onEdt(() -> view.setBytesPerRow(bytesPerRow));
+			final long first = view.getFirstVisibleOffset();
+			assertTrue(first <= 1600 && 1600 < first + view.getVisibleBytes(), bytesPerRow + " per row: " + first);
+		}
+
+		// Do not scroll to a caret that was not visible before.
+		onEdt(() -> {
+			view.setCurrentOffset(0);
+			view.getMouseWheelListeners()[0].mouseWheelMoved(new MouseWheelEvent(view, 0, 0, 0, 0, 0, 0, false,
+					MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, 100));
+			view.setBytesPerRow(32);
+		});
+		assertEquals(1600, view.getFirstVisibleOffset());
+	}
 }
