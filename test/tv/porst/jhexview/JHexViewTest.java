@@ -880,4 +880,40 @@ class JHexViewTest {
 			press("TAB");
 		}
 	}
+
+	@Test
+	void theCaretAndTheSelectionStayInsideShrinkingData() throws Exception {
+		final int[] size = { 64 };
+		final IDataChangedListener[] listener = new IDataChangedListener[1];
+		final Provider provider = new Provider(0, new byte[64]) {
+			public int getDataLength() {
+				return size[0];
+			}
+
+			public void addListener(final IDataChangedListener newListener) {
+				listener[0] = newListener;
+			}
+		};
+		open(provider, 0, 300);
+		final List<Long> notified = new ArrayList<Long>();
+		onEdt(() -> {
+			view.setCurrentOffset(10);
+			view.setSelectionLength(40);
+			view.addHexListener((start, selected) -> notified.add(selected));
+			listener[0].dataChanged();
+		});
+		assertSelection(10, 30, 40);
+		assertEquals(0, notified.size());
+
+		size[0] = 20;
+		onEdt(() -> listener[0].dataChanged());
+		assertSelection(10, 20, 20);
+		assertEquals(Arrays.asList(20L), notified);
+
+		size[0] = 5;
+		onEdt(() -> listener[0].dataChanged());
+		assertSelection(5, 5, 0);
+		assertEquals(5, view.getCurrentOffset());
+		paint();
+	}
 }

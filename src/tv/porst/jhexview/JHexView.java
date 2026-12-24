@@ -1498,6 +1498,24 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Moves the caret and the selection back into the data after it shrank.
+	 */
+	private void limitSelection() {
+
+		if (m_dataProvider == null) {
+			return;
+		}
+
+		final long newStart = Math.min(m_selectionStart, getNibbleCount());
+		final long newEnd = Math.min(getCurrentNibble(), getNibbleCount());
+
+		if (newStart != m_selectionStart || newEnd != getCurrentNibble()) {
+			m_selectionLength = newEnd - newStart;
+			setSelectionStart(newStart); // Notifies the listeners.
+		}
+	}
+
+	/**
 	 * Converts the caret position and the selection after the active view
 	 * changed so that they refer to the same bytes as before. If these bytes
 	 * are not next to each other in the new view, the selection is cleared.
@@ -2615,6 +2633,7 @@ public final class JHexView extends JComponent {
 		public void dataChanged() {
 
 			setScrollBarMaximum();
+			limitSelection();
 
 			repaint();
 		}
