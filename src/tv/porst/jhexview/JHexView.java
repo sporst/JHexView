@@ -271,14 +271,10 @@ public final class JHexView extends JComponent {
 	private final ColoredRangeManager[] m_coloredRanges = new ColoredRangeManager[10];
 
 	/**
-	 * Used for double buffering the graphical output.
+	 * Used to measure characters. Text is always measured at the standard
+	 * resolution so that the layout does not depend on the screen scaling.
 	 */
-	private Graphics bufferGraphics;
-
-	/**
-	 * Used for double buffering the graphical output.
-	 */
-	private BufferedImage img;
+	private final Graphics m_measureGraphics = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).getGraphics();
 
 	/**
 	 * Timer that is used to refresh the component if no data for the selected
@@ -365,9 +361,6 @@ public final class JHexView extends JComponent {
 
 		initScrollbar();
 
-		img = new BufferedImage(getWidth() + 1 - m_scrollbar.getWidth(), getHeight() + 1 - m_horizontalScrollbar.getHeight(), BufferedImage.TYPE_INT_RGB);
-		bufferGraphics = img.getGraphics();
-
 		updateOffsetViewWidth();
 
 		// By default, this component is disabled.
@@ -379,9 +372,11 @@ public final class JHexView extends JComponent {
 	 */
 	private void calculateSizes() {
 
-		m_rowHeight = getRowHeight(bufferGraphics);
-		m_charHeight = getCharHeight(bufferGraphics);
-		m_charWidth = getCharacterWidth(bufferGraphics);
+		m_measureGraphics.setFont(m_font);
+
+		m_rowHeight = getRowHeight(m_measureGraphics);
+		m_charHeight = getCharHeight(m_measureGraphics);
+		m_charWidth = getCharacterWidth(m_measureGraphics);
 	}
 
 	private void changeBy(final ActionEvent event, final int length) {
@@ -453,7 +448,7 @@ public final class JHexView extends JComponent {
 			g.setColor(m_disabledColor != m_bgColorAscii ? m_disabledColor : Color.WHITE);
 		}
 
-		final int characterWidth = getCharacterWidth(g);
+		final int characterWidth = m_charWidth;
 
 		final int initx = getAsciiViewLeft() + m_paddingAsciiLeft;
 
@@ -563,6 +558,21 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Draws a string with every character in its own cell. Drawn as a whole,
+	 * the string can be wider than its cells if the screen is scaled.
+	 *
+	 * @param g The graphics context of the hex panel.
+	 * @param text The text to draw.
+	 * @param x The x coordinate of the first character.
+	 * @param y The y coordinate of the baseline.
+	 */
+	private void drawCharacters(final Graphics g, final String text, final int x, final int y) {
+		for (int i = 0; i < text.length(); i++) {
+			g.drawString(text.substring(i, i + 1), x + i * m_charWidth, y);
+		}
+	}
+
+	/**
 	 * Draws the background of the hex panel.
 	 *
 	 * @param g The graphics context of the hex panel.
@@ -602,7 +612,7 @@ public final class JHexView extends JComponent {
 			return;
 		}
 
-		final int characterSize = getCharacterWidth(g);
+		final int characterSize = m_charWidth;
 
 		if (m_activeView == Views.HEX_VIEW) {
 			drawCaretHexWindow(g, characterSize, m_rowHeight);
@@ -672,7 +682,7 @@ public final class JHexView extends JComponent {
 	 */
 	private void drawHexView(final Graphics g) {
 
-		final int standardSize = 2 * getCharacterWidth(g);
+		final int standardSize = 2 * m_charWidth;
 
 		final int firstX = -m_firstColumn * m_charWidth + m_paddingHexLeft + m_offsetViewWidth;
 
@@ -762,10 +772,10 @@ public final class JHexView extends JComponent {
 				final int dataPosition = (int) (flipPosition(getFirstVisibleByte() + i) - getFirstVisibleByte());
 
 				// Print the data
-				g.drawString(HEX_BYTES[data[dataPosition] & 0xFF], x, y);
+				drawCharacters(g, HEX_BYTES[data[dataPosition] & 0xFF], x, y);
 			}
 			else {
-				g.drawString("??", x, y);
+				drawCharacters(g, "??", x, y);
 			}
 
 			// Update the position of the x-coordinate
@@ -844,7 +854,7 @@ public final class JHexView extends JComponent {
 			final String offsetString = String.format(formatString, address);
 			final int currentRow = i / m_bytesPerRow;
 
-			g.drawString(offsetString, x, m_paddingTop + currentRow * m_rowHeight);
+			drawCharacters(g, offsetString, x, m_paddingTop + currentRow * m_rowHeight);
 		}
 	}
 
@@ -1353,15 +1363,6 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
-	 * Resets the current graphic buffer and prepares it for another round
-	 * of drawing.
-	 */
-	private void resetBufferedGraphic() {
-		bufferGraphics.clearRect(0, 0, getWidth(), getHeight());
-		bufferGraphics.setFont(m_font);
-	}
-
-	/**
 	 * Scrolls the scroll bar so that it matches the given position.
 	 *
 	 * @param position The position to scroll to.
@@ -1470,9 +1471,6 @@ public final class JHexView extends JComponent {
 	protected void paintComponent(final Graphics gx) {
 		super.paintComponent(gx);
 
-		// Make room for a new graphic
-		resetBufferedGraphic();
-
 		// Calculate current sizes of characters and rows
 		calculateSizes();
 
@@ -1489,15 +1487,34 @@ public final class JHexView extends JComponent {
 			setScrollBarMaximum();
 		}
 
+		// Swing already buffers the output at the resolution of the screen.
+		final Graphics g = gx.create();
+
+		try {
+			g.setFont(m_font);
+			drawContent(g);
+		}
+		finally {
+			g.dispose();
+		}
+	}
+
+	/**
+	 * Draws everything but the scroll bars.
+	 *
+	 * @param g The graphics context of the hex panel.
+	 */
+	private void drawContent(final Graphics g) {
+
 		// Draw the background of the hex panel
-		drawBackground(bufferGraphics);
+		drawBackground(g);
 
 		// Draw the offsets column
-		drawOffsets(bufferGraphics);
+		drawOffsets(g);
 
 		if (isEnabled()) {
 			// Only draw the cursor "shadow" if the component is enabled.
-			drawMouseOverHighlighting(bufferGraphics);
+			drawMouseOverHighlighting(g);
 		}
 
 		// If the component has defined data, it can be drawn.
@@ -1531,18 +1548,16 @@ public final class JHexView extends JComponent {
 
 		if (isDataAvailable() || m_status == DefinitionStatus.UNDEFINED) {
 			// Draw the hex data
-			drawHexView(bufferGraphics);
+			drawHexView(g);
 
 			// Draw the ASCII data
-			drawAsciiPanel(bufferGraphics);
+			drawAsciiPanel(g);
 
 			// Show the caret if necessary
 			if (m_caret.isVisible() && hasFocus()) {
-				drawCaret(bufferGraphics);
+				drawCaret(g);
 			}
 		}
-
-		gx.drawImage(img, 0, 0, this);
 	}
 
 	/**
@@ -2429,16 +2444,6 @@ public final class JHexView extends JComponent {
 		public void componentResized(final ComponentEvent arg0) {
 
 			setScrollBarMaximum();
-
-			int width = getWidth() + 1 - m_scrollbar.getWidth();
-			int height = getHeight() + 1 - m_horizontalScrollbar.getHeight();
-
-			width = Math.max(1, width);
-			height = Math.max(1, height);
-
-			img = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
-
-			bufferGraphics = img.getGraphics();
 		}
 
 		public void componentShown(final ComponentEvent arg0) {

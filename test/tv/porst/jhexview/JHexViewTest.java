@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
+import java.awt.Graphics2D;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.image.BufferedImage;
@@ -309,5 +310,28 @@ class JHexViewTest {
 		final BufferedImage image = paint();
 		assertTrue(count(image, Color.CYAN) > 0);
 		assertTrue(count(image, Color.MAGENTA) > 0);
+	}
+
+	@Test
+	void textIsDrawnAtTheResolutionOfAScaledScreen() throws Exception {
+		open(new Provider(0, new byte[64]), 0, 100);
+		final int width = 100 + view.getHexViewWidth();
+		final int height = 70;
+		final BufferedImage image = new BufferedImage(2 * width, 2 * height, BufferedImage.TYPE_INT_RGB);
+		final Graphics2D g = image.createGraphics();
+		g.scale(2, 2);
+		onEdt(() -> view.paint(g));
+
+		// An enlarged image consists of 2x2 blocks of the same color.
+		int detailed = 0;
+		for (int y = 0; y < 2 * height; y += 2) {
+			for (int x = 0; x < 2 * width; x += 2) {
+				final int rgb = image.getRGB(x, y);
+				if (image.getRGB(x + 1, y) != rgb || image.getRGB(x, y + 1) != rgb || image.getRGB(x + 1, y + 1) != rgb) {
+					detailed++;
+				}
+			}
+		}
+		assertTrue(detailed > 100, "detailed blocks: " + detailed);
 	}
 }
