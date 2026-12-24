@@ -996,4 +996,40 @@ class JHexViewTest {
 		onEdt(() -> view.setHexViewWidth(600));
 		assertTrue(horizontalScrollBar().isEnabled());
 	}
+
+	/** Returns the x coordinate of a nibble in the hex view. */
+	private int hexX(final int nibble) {
+		return 20 + 8 * charWidth() + 10 + nibble * charWidth()
+				+ nibble / (2 * view.getBytesPerColumn()) * view.getColumnSpacing() + 2;
+	}
+
+	@Test
+	void incompleteColumnsAtTheEndOfARowWork() throws Exception {
+		open(new Provider(0, new byte[64]), 0, 300);
+		final int rowHeight = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).getGraphics().getFontMetrics(view.getFont()).getHeight();
+
+		// The last one has columns that are larger than a row.
+		for (final int[] layout : new int[][] { { 10, 4 }, { 7, 2 }, { 2, 4 } }) {
+			onEdt(() -> {
+				view.setBytesPerRow(16);
+				view.setBytesPerColumn(layout[1]);
+				view.setBytesPerRow(layout[0]);
+				view.setCurrentOffset(0);
+			});
+			final String name = Arrays.toString(layout);
+
+			for (int i = 0; i < 2 * layout[0]; i++) {
+				mouse(MouseEvent.MOUSE_PRESSED, hexX(i), 12 + rowHeight);
+				assertEquals(layout[0] + i / 2, view.getCurrentOffset(), name + " nibble " + i);
+			}
+			assertTrue(hexX(2 * layout[0] - 1) + charWidth() <= 20 + 8 * charWidth() + view.getHexViewWidth(), name);
+
+			// All rows contain the same bytes and have to look the same.
+			final BufferedImage image = paint();
+			final int width = view.getHexViewWidth() - 5;
+			final int top = 16 - (rowHeight - 3);
+			assertArrayEquals(image.getRGB(80, top, width, rowHeight, null, 0, width),
+					image.getRGB(80, top + rowHeight, width, rowHeight, null, 0, width), name);
+		}
+	}
 }

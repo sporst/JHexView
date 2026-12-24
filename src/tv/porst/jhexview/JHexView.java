@@ -738,7 +738,7 @@ public final class JHexView extends JComponent {
 
 					evenColumn = true;
 				}
-				else if (i % m_bytesPerColumn == 0) {
+				else if (i % m_bytesPerRow % m_bytesPerColumn == 0) {
 					// Add some spacing after each column.
 					x += m_columnSpacing;
 
@@ -1015,6 +1015,15 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Returns the number of columns in a row. The last one can be incomplete.
+	 *
+	 * @return The number of columns in a row.
+	 */
+	private int getColumnsPerRow() {
+		return (m_bytesPerRow + m_bytesPerColumn - 1) / m_bytesPerColumn;
+	}
+
+	/**
 	 * Returns the column of the byte at the current position.
 	 *
 	 * @return The column of the byte at the current position.
@@ -1170,7 +1179,7 @@ public final class JHexView extends JComponent {
 		final int column = normalizedX / columnSize;
 
 		// Return if the cursor is at the spacing at the end of a line.
-		if (column >= m_bytesPerRow / m_bytesPerColumn) {
+		if (column >= getColumnsPerRow()) {
 			return -1;
 		}
 
@@ -1182,6 +1191,11 @@ public final class JHexView extends JComponent {
 
 		// Return if the cursor is in the spacing between columns.
 		if (nibbleInColumn >= 2 * m_bytesPerColumn) {
+			return -1;
+		}
+
+		// Return if the cursor is behind an incomplete column.
+		if (2 * column * m_bytesPerColumn + nibbleInColumn >= 2 * m_bytesPerRow) {
 			return -1;
 		}
 
@@ -1555,7 +1569,7 @@ public final class JHexView extends JComponent {
 	}
 
 	private void updateHexViewWidth() {
-		m_hexViewWidth = 15 + getColumnSize() * getBytesPerRow() / getBytesPerColumn();
+		m_hexViewWidth = 15 + NIBBLES_PER_BYTE * m_bytesPerRow * m_charWidth + getColumnsPerRow() * m_columnSpacing;
 	}
 
 	/**
