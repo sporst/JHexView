@@ -8,6 +8,7 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
 import java.util.Arrays;
@@ -421,5 +422,42 @@ class JHexViewTest {
 		type('b');
 		type('c');
 		assertArrayEquals(new byte[] { 'a', 'b', 'c', 0, 0, 0, 0, 0 }, provider.bytes);
+	}
+
+	private void mouse(final int id, final int x, final int y) throws Exception {
+		final MouseEvent event = new MouseEvent(view, id, 0, 0, x, y, 1, false, MouseEvent.BUTTON1);
+		onEdt(() -> {
+			if (id == MouseEvent.MOUSE_PRESSED) {
+				view.getMouseListeners()[0].mousePressed(event);
+			}
+			else {
+				view.getMouseMotionListeners()[0].mouseDragged(event);
+			}
+		});
+	}
+
+	@Test
+	void draggingAboveTheTopExtendsTheSelection() throws Exception {
+		open(new Provider(0, new byte[16 * 100]), 0, 150);
+		onEdt(() -> view.getMouseWheelListeners()[0].mouseWheelMoved(new MouseWheelEvent(view, 0, 0, 0, 0, 0, 0, false,
+				MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, 2)));
+		assertEquals(32, view.getFirstVisibleOffset());
+
+		// Click into the first visible row, three nibbles from the left.
+		mouse(MouseEvent.MOUSE_PRESSED, 111, 12);
+		final long start = 2 * view.getCurrentOffset();
+		assertTrue(start > 64 && start < 96, "start: " + start);
+
+		mouse(MouseEvent.MOUSE_DRAGGED, 111, -5);
+		assertEquals(-32, view.getSelectionLength());
+		assertEquals(16, view.getFirstVisibleOffset());
+
+		// The selection ends at the first byte.
+		for (int i = 0; i < 5; i++) {
+			mouse(MouseEvent.MOUSE_DRAGGED, 111, -5);
+		}
+		assertEquals(0, view.getFirstVisibleOffset());
+		assertEquals(0, view.getFirstSelectedOffset());
+		assertEquals(0, view.getCurrentOffset());
 	}
 }
