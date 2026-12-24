@@ -423,7 +423,19 @@ public final class JHexView extends JComponent {
 			setSelectionLength(0);
 		}
 
-		final long newPosition = getSelectionStart() + getSelectionLength();
+		scrollToCaret();
+
+		m_caret.setVisible(true);
+
+		repaint();
+	}
+
+	/**
+	 * Scrolls just as far as necessary to make the caret visible.
+	 */
+	private void scrollToCaret() {
+
+		final long newPosition = getCurrentNibble();
 
 		if (newPosition < 2L * getFirstVisibleByte()) {
 			scrollToPosition(newPosition);
@@ -436,9 +448,6 @@ public final class JHexView extends JComponent {
 
 			scrollToPosition(scrollpos);
 		}
-
-		m_caret.setVisible(true);
-		repaint();
 	}
 
 	/**
@@ -2486,9 +2495,7 @@ public final class JHexView extends JComponent {
 			m_selectionStart = position;
 			m_selectionLength = 0;
 
-			if (!isPositionVisible(position)) {
-				scrollToPosition(position);
-			}
+			scrollToCaret();
 		}
 
 		/**
@@ -2541,6 +2548,7 @@ public final class JHexView extends JComponent {
 			m_dataProvider.setData(offset, data);
 
 			setSelectionStart(getSelectionStart() + 2);
+			scrollToCaret();
 		}
 
 		private void keyPressedInHexView(final KeyEvent key) {
@@ -2571,6 +2579,7 @@ public final class JHexView extends JComponent {
 			m_dataProvider.setData(getCurrentOffset(), data);
 
 			setSelectionStart(getSelectionStart() + 1);
+			scrollToCaret();
 		}
 
 		public void adjustmentValueChanged(final AdjustmentEvent arg0) {

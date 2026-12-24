@@ -862,4 +862,22 @@ class JHexViewTest {
 		mouse(MouseEvent.MOUSE_DRAGGED, asciiX(22), 12);
 		assertEquals(0, view.getSelectionLength());
 	}
+
+	@Test
+	void typingPastTheBottomScrolls() throws Exception {
+		open(new Provider(0, new byte[16 * 100]), 0, 150);
+		for (int i = 0; i < 2; i++) {
+			final long first = view.getFirstVisibleOffset();
+			final long next = first + view.getVisibleBytes();
+			onEdt(() -> view.setCurrentOffset(next - 1));
+			assertEquals(first, view.getFirstVisibleOffset());
+			type('1');
+			type('2');
+			if (i == 0) {
+				assertEquals(next, view.getCurrentOffset());
+			}
+			assertEquals(first + 16, view.getFirstVisibleOffset());
+			press("TAB");
+		}
+	}
 }
