@@ -356,6 +356,12 @@ public final class JHexView extends JComponent {
 	 */
 	private int m_dragStartX = -1;
 
+	/**
+	 * Flag that indicates whether the selection was right-clicked. Moving the
+	 * mouse does not change it then.
+	 */
+	private boolean m_selectionClicked = false;
+
 	private IColormap m_colormap;
 
 	private Color m_selectionColor = Color.YELLOW;
@@ -2795,9 +2801,31 @@ public final class JHexView extends JComponent {
 			}
 		}
 
+		/**
+		 * Returns the offset of the byte that was clicked.
+		 *
+		 * @param position The nibble at the coordinates.
+		 */
+		private long getOffsetAt(final long position, final int x, final int y) {
+
+			// Only the hex view flips bytes.
+			return m_baseAddress + (isInsideHexView(x, y) ? flipPosition(position / 2) : position / 2);
+		}
+
+		/**
+		 * Determines whether there is a selected byte at the coordinates.
+		 */
+		private boolean isSelectionAt(final int x, final int y) {
+
+			final long position = getNibbleAtCoordinate(x, y);
+
+			return position != -1 && isSelectedOffset(m_baseAddress + position / 2,
+					isInsideHexView(x, y) ? Views.HEX_VIEW : Views.ASCII_VIEW);
+		}
+
 		public void mouseDragged(final MouseEvent arg0) {
 
-			if (!isEnabled() || m_dataProvider == null) {
+			if (!isEnabled() || m_dataProvider == null || m_selectionClicked) {
 				return;
 			}
 
@@ -2863,7 +2891,13 @@ public final class JHexView extends JComponent {
 				return;
 			}
 
-			if (event.getButton() == MouseEvent.BUTTON1 || event.getButton() == MouseEvent.BUTTON3) {
+			// Context menus can refer to the selection, so it is kept if it was clicked.
+			m_selectionClicked = event.getButton() == MouseEvent.BUTTON3 && isSelectionAt(event.getX(), event.getY());
+
+			if (m_selectionClicked) {
+				requestFocusInWindow();
+			}
+			else if (event.getButton() == MouseEvent.BUTTON1 || event.getButton() == MouseEvent.BUTTON3) {
 
 				m_selectionLength = 0; // We don't want the notifiers to kick in here.
 				//				setSelectionLength(0);
@@ -2917,7 +2951,7 @@ public final class JHexView extends JComponent {
 
 					if (m_menuCreator != null) {
 
-						final JPopupMenu menu = m_menuCreator.createMenu(getCurrentOffset());
+						final JPopupMenu menu = m_menuCreator.createMenu(getOffsetAt(position, x, y));
 
 						if (menu != null) {
 							menu.show(JHexView.this, x, y);

@@ -1174,4 +1174,73 @@ class JHexViewTest {
 		onEdt(() -> view.getMouseListeners()[0].mouseExited(new MouseEvent(view, MouseEvent.MOUSE_EXITED, 0, 0, -1, 12, 0, false)));
 		assertArrayEquals(pixels(before, 0, 280), pixels(paint(), 0, 280));
 	}
+
+	private long rightClick(final int x) throws Exception {
+		final long[] offset = { -1 };
+		onEdt(() -> {
+			view.setMenuCreator(clicked -> {
+				offset[0] = clicked;
+				return null;
+			});
+			view.getMouseListeners()[0].mousePressed(
+					new MouseEvent(view, MouseEvent.MOUSE_PRESSED, 0, 0, x, 12, 1, true, MouseEvent.BUTTON3));
+			// The mouse often moves a bit during a click.
+			view.getMouseMotionListeners()[0].mouseDragged(
+					new MouseEvent(view, MouseEvent.MOUSE_DRAGGED, 0, MouseEvent.BUTTON3_DOWN_MASK, x + 1, 12, 1, false, MouseEvent.BUTTON3));
+		});
+		return offset[0];
+	}
+
+	@Test
+	void rightClickingInsideTheSelectionKeepsIt() throws Exception {
+		open(new Provider(0x1000, new byte[16]), 0x1000, 300);
+		for (int i = 0; i < 2; i++) {
+			// Selected forwards, backwards and clicked in both views
+			select(4, 8);
+			assertEquals(0x1003, rightClick(hexX(6)));
+			assertSelection(0x1002, 0x1006, 8);
+			assertEquals(0x1004, rightClick(asciiX(4)));
+			assertSelection(0x1002, 0x1006, 8);
+			select(12, -8);
+			assertEquals(0x1002, rightClick(hexX(4)));
+			assertSelection(0x1002, 0x1006, -8);
+			press("TAB");
+		}
+	}
+
+	@Test
+	void clickingElsewhereClearsTheSelection() throws Exception {
+		open(new Provider(0x1000, new byte[16]), 0x1000, 300);
+		select(4, 8);
+		assertEquals(0x1006, rightClick(hexX(12)));
+		assertSelection(0x1006, 0x1006, 0);
+		select(4, 8);
+		assertEquals(0x1001, rightClick(asciiX(1)));
+		assertSelection(0x1001, 0x1001, 0);
+
+		// The left button always starts a new selection, also after a right-click.
+		select(4, 8);
+		rightClick(hexX(6));
+		mouse(MouseEvent.MOUSE_PRESSED, hexX(6), 12);
+		assertSelection(0x1003, 0x1003, 0);
+		mouse(MouseEvent.MOUSE_DRAGGED, hexX(10), 12);
+		assertSelection(0x1003, 0x1005, 4);
+	}
+
+	@Test
+	void rightClickingUsesTheHighlightedBytesIfBytesAreFlipped() throws Exception {
+		open(new Provider(0x1000, new byte[8]), 0x1000, 300);
+		onEdt(() -> {
+			view.setBytesPerColumn(4);
+			view.setFlipBytes(true);
+		});
+		// The first two bytes in the hex view are the third and fourth byte of the data.
+		select(0, 4);
+		assertEquals(0x1003, rightClick(hexX(0)));
+		assertEquals(4, view.getSelectionLength());
+		assertEquals(0x1002, rightClick(asciiX(2)));
+		assertEquals(4, view.getSelectionLength());
+		assertEquals(0x1000, rightClick(asciiX(0)));
+		assertEquals(0, view.getSelectionLength());
+	}
 }
