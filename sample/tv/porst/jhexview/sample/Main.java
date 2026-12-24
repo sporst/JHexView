@@ -3,8 +3,8 @@ package tv.porst.jhexview.sample;
 import java.awt.BorderLayout;
 import java.awt.event.ActionEvent;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
+import java.nio.file.Files;
 
 import javax.swing.AbstractAction;
 import javax.swing.JFileChooser;
@@ -72,16 +72,6 @@ public final class Main {
 			throw new IllegalArgumentException("File argument must not be null");
 		}
 
-		final FileInputStream inputStream = new FileInputStream(file);
-		final byte[] data = new byte[(int) file.length()];
-
-		try {
-			inputStream.read(data);
-		}
-		finally {
-			inputStream.close();
-		}
-
-		return data;
+		return Files.readAllBytes(file.toPath());
 	}
 }

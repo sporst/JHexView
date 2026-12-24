@@ -331,7 +331,7 @@ public final class JHexView extends JComponent {
 	 */
 	private final TabAction m_tabAction = new TabAction();
 
-	private int m_lastHighlightedNibble;
+	private long m_lastHighlightedNibble;
 
 	private IColormap m_colormap;
 
@@ -386,6 +386,10 @@ public final class JHexView extends JComponent {
 
 	private void changeBy(final ActionEvent event, final int length) {
 
+		if (m_dataProvider == null) {
+			return;
+		}
+
 		if (event.getModifiers() == ActionEvent.SHIFT_MASK) {
 
 			if (getSelectionStart() + getSelectionLength() + length < 0) {
@@ -393,11 +397,11 @@ public final class JHexView extends JComponent {
 			}
 			else {
 
-				if (getSelectionStart() + getSelectionLength() + length < 2 * m_dataProvider.getDataLength()) {
+				if (getSelectionStart() + getSelectionLength() + length < getNibbleCount()) {
 					setSelectionLength(getSelectionLength() + length);
 				}
 				else {
-					setSelectionLength(2 * m_dataProvider.getDataLength() - getSelectionStart());
+					setSelectionLength(getNibbleCount() - getSelectionStart());
 				}
 			}
 		}
@@ -406,11 +410,11 @@ public final class JHexView extends JComponent {
 			if (getSelectionStart() + getSelectionLength() + length < 0) {
 				setSelectionStart(0);
 			}
-			else if (getSelectionStart() + getSelectionLength() + length < 2 * m_dataProvider.getDataLength()) {
+			else if (getSelectionStart() + getSelectionLength() + length < getNibbleCount()) {
 				setSelectionStart(getSelectionStart() + getSelectionLength() + length);
 			}
 			else {
-				setSelectionStart(2 * m_dataProvider.getDataLength());
+				setSelectionStart(getNibbleCount());
 			}
 
 			setSelectionLength(0);
@@ -418,14 +422,14 @@ public final class JHexView extends JComponent {
 
 		final long newPosition = getSelectionStart() + getSelectionLength();
 
-		if (newPosition < 2 * getFirstVisibleByte()) {
+		if (newPosition < 2L * getFirstVisibleByte()) {
 			scrollToPosition(newPosition);
 		}
-		else if (newPosition >= 2 * (getFirstVisibleByte() + getMaximumVisibleBytes())) {
+		else if (newPosition >= 2L * (getFirstVisibleByte() + getMaximumVisibleBytes())) {
 
-			final long invisibleNibbles = newPosition - 2 * (getFirstVisibleByte() + getMaximumVisibleBytes());
+			final long invisibleNibbles = newPosition - 2L * (getFirstVisibleByte() + getMaximumVisibleBytes());
 
-			final long scrollpos = 2 * getFirstVisibleByte() + 2 * m_bytesPerRow + invisibleNibbles;
+			final long scrollpos = 2L * getFirstVisibleByte() + 2 * m_bytesPerRow + invisibleNibbles;
 
 			scrollToPosition(scrollpos);
 		}
@@ -486,7 +490,7 @@ public final class JHexView extends JComponent {
 
 			if (m_status == DefinitionStatus.DEFINED) {
 
-				char c = (char) data[i];
+				char c = (char) (data[i] & 0xFF);
 
 				c = ConvertHelpers.isPrintableCharacter(c) ? c : '.';
 
@@ -495,9 +499,7 @@ public final class JHexView extends JComponent {
 				if (isEnabled()) {
 
 					// Fixed: Highlighting im debugger memory window is wrong in regards to the endianess selected
-					final long normalizedOffset = m_flipBytes ?
-							(currentOffset & -m_bytesPerColumn) + m_bytesPerColumn - (currentOffset % m_bytesPerColumn) - 1 :
-								currentOffset;
+					final long normalizedOffset = m_baseAddress + flipPosition(currentOffset - m_baseAddress);
 
 							if (isSelectedOffset(normalizedOffset)) {
 
@@ -513,10 +515,10 @@ public final class JHexView extends JComponent {
 
 								if (bgColor != null) {
 									g.setColor(bgColor);
+									g.fillRect(x, y - m_charHeight, m_charWidth, m_charHeight + 2);
 								}
 
-								g.fillRect(x, y - m_charHeight, m_charWidth, m_charHeight + 2);
-								g.setColor(range.getColor());
+								g.setColor(range.getColor() != null ? range.getColor() : m_fontColorAscii);
 							}
 							else if (m_colormap != null && m_colormap.colorize(data, i)) {
 
@@ -529,9 +531,7 @@ public final class JHexView extends JComponent {
 									g.fillRect(x, y - m_charHeight, m_charWidth, m_charHeight + 2);
 								}
 
-								if (foregroundColor != null) {
-									g.setColor(foregroundColor);
-								}
+								g.setColor(foregroundColor != null ? foregroundColor : m_fontColorAscii);
 							}
 							else {
 								// Choose the right color for the ASCII view
@@ -598,7 +598,7 @@ public final class JHexView extends JComponent {
 			return;
 		}
 
-		if (getCurrentOffset() < getFirstVisibleByte() || getCurrentColumn() > getFirstVisibleByte() + getMaximumVisibleBytes()) {
+		if (!isPositionVisible(getCurrentNibble())) {
 			return;
 		}
 
@@ -731,10 +731,10 @@ public final class JHexView extends JComponent {
 
 					if (bgColor != null) {
 						g.setColor(bgColor);
+						g.fillRect(x, y - m_charHeight, 2 * m_charWidth, m_charHeight + 2);
 					}
 
-					g.fillRect(x, y - m_charHeight, 2 * m_charWidth, m_charHeight + 2);
-					g.setColor(range.getColor());
+					g.setColor(range.getColor() != null ? range.getColor() : (evenColumn ? m_fontColorHex1 : m_fontColorHex2));
 				}
 				else {
 					if (m_colormap != null && m_colormap.colorize(data, i)) {
@@ -746,9 +746,7 @@ public final class JHexView extends JComponent {
 							g.fillRect(x, y - m_charHeight, 2 * m_charWidth, m_charHeight + 2);
 						}
 
-						if (foregroundColor != null) {
-							g.setColor(foregroundColor);
-						}
+						g.setColor(foregroundColor != null ? foregroundColor : (evenColumn ? m_fontColorHex1 : m_fontColorHex2));
 					}
 					else {
 						// Choose the right color for the hex view
@@ -761,10 +759,7 @@ public final class JHexView extends JComponent {
 			}
 
 			if (m_status == DefinitionStatus.DEFINED) {
-				// Number of bytes shown in the current column
-				final int columnBytes = Math.min(m_dataProvider.getDataLength() - i, m_bytesPerColumn);
-
-				final int dataPosition = m_flipBytes ? (i / m_bytesPerColumn) * m_bytesPerColumn + (columnBytes - (i % columnBytes) - 1) : i;
+				final int dataPosition = (int) (flipPosition(getFirstVisibleByte() + i) - getFirstVisibleByte());
 
 				// Print the data
 				g.drawString(HEX_BYTES[data[dataPosition] & 0xFF], x, y);
@@ -805,7 +800,7 @@ public final class JHexView extends JComponent {
 			// If the mouse is in the ASCII view it is necessary
 			// to highlight two nibbles.
 
-			final int first = 2 * m_lastHighlightedNibble / 2; // Don't change.
+			final long first = 2 * m_lastHighlightedNibble / 2; // Don't change.
 
 			Rectangle r = getNibbleBoundsHex(first);
 			g.fillRect((int) r.getX(), (int) r.getY(), (int) r.getWidth(), (int) r.getHeight());
@@ -868,6 +863,31 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Converts between the position of a byte in the data and the position
+	 * where it is shown in the hex view. The two differ if the bytes inside a
+	 * column are flipped. The conversion is the same in both directions.
+	 *
+	 * @param position The position relative to the start of the data.
+	 *
+	 * @return The converted position.
+	 */
+	private long flipPosition(final long position) {
+
+		if (!m_flipBytes || m_dataProvider == null || position >= m_dataProvider.getDataLength()) {
+			return position;
+		}
+
+		final long rowStart = position - position % m_bytesPerRow;
+		final long columnStart = position - (position - rowStart) % m_bytesPerColumn;
+
+		// The last column of a row or of the data can be incomplete.
+		final long columnEnd = Math.min(columnStart + m_bytesPerColumn,
+				Math.min(rowStart + m_bytesPerRow, m_dataProvider.getDataLength()));
+
+		return columnStart + columnEnd - 1 - position;
+	}
+
+	/**
 	 * Returns the left coordinate of the ASCII view.
 	 *
 	 * @return The left coordinate of the ASCII view.
@@ -883,17 +903,17 @@ public final class JHexView extends JComponent {
 	 *
 	 * @return The bounds of the byte in the ASCII view.
 	 */
-	private Rectangle getByteBoundsAscii(final int position) {
+	private Rectangle getByteBoundsAscii(final long position) {
 
-		if (position < 2 * getFirstVisibleByte()) {
+		if (position < 2L * getFirstVisibleByte()) {
 			return new Rectangle(-1, -1, -1, -1);
 		}
 
-		if (position > 2 * getFirstVisibleByte() + 2 * getMaximumVisibleBytes()) {
+		if (position > 2L * getFirstVisibleByte() + 2 * getMaximumVisibleBytes()) {
 			return new Rectangle(-1, -1, -1, -1);
 		}
 
-		final int relativePosition = (position - 2 * getFirstVisibleByte()) / 2;
+		final int relativePosition = (int) (position - 2L * getFirstVisibleByte()) / 2;
 
 		final int row = relativePosition / m_bytesPerRow;
 		final int character = relativePosition % m_bytesPerRow;
@@ -958,7 +978,7 @@ public final class JHexView extends JComponent {
 	 * @return The column of the byte at the current position.
 	 */
 	private int getCurrentColumn() {
-		return (int) getCurrentNibble() % (NIBBLES_PER_BYTE * m_bytesPerRow);
+		return (int) (getCurrentNibble() % (NIBBLES_PER_BYTE * m_bytesPerRow));
 	}
 
 	/**
@@ -976,7 +996,7 @@ public final class JHexView extends JComponent {
 	 * @return The row of the byte at the current position.
 	 */
 	private int getCurrentRow() {
-		return (int) getCurrentNibble() / (NIBBLES_PER_BYTE * m_bytesPerRow);
+		return (int) (getCurrentNibble() / (NIBBLES_PER_BYTE * m_bytesPerRow));
 	}
 
 	/**
@@ -1024,7 +1044,7 @@ public final class JHexView extends JComponent {
 	 * @return The nibble index at the coordinates or -1 if there is no
 	 * nibble at the coordinates.
 	 */
-	private int getNibbleAtCoordinate(final int x, final int y) {
+	private long getNibbleAtCoordinate(final int x, final int y) {
 
 		if (m_dataProvider == null) {
 			return -1;
@@ -1058,7 +1078,7 @@ public final class JHexView extends JComponent {
 	 * @return The nibble index at the coordinates or -1 if there is no
 	 * nibble at the coordinates.
 	 */
-	private int getNibbleAtCoordinatesAscii(final int x, final int y) {
+	private long getNibbleAtCoordinatesAscii(final int x, final int y) {
 
 		// Normalize the x coordinate to inside the ASCII view
 		final int normalizedX = x - (getAsciiViewLeft() + m_paddingAsciiLeft);
@@ -1070,7 +1090,7 @@ public final class JHexView extends JComponent {
 		// Find the row at the coordinate
 		final int row = (y - (m_paddingTop - m_charHeight)) / m_rowHeight;
 
-		final int earlierPositions = 2 * getEarlierBytes();
+		final long earlierPositions = 2L * getEarlierBytes();
 
 		if (normalizedX / m_charWidth >= m_bytesPerRow) {
 			return -1;
@@ -1078,9 +1098,9 @@ public final class JHexView extends JComponent {
 
 		final int character = 2 * (normalizedX / m_charWidth);
 
-		final int position = earlierPositions + 2 * row * m_bytesPerRow + character;
+		final long position = earlierPositions + 2 * row * m_bytesPerRow + character;
 
-		if (position >= 2 * m_dataProvider.getDataLength()) {
+		if (position >= getNibbleCount()) {
 			return -1;
 		}
 		else {
@@ -1097,7 +1117,7 @@ public final class JHexView extends JComponent {
 	 * @return The nibble index at the coordinates or -1 if there is no
 	 * nibble at the coordinates.
 	 */
-	private int getNibbleAtCoordinatesHex(final int x, final int y) {
+	private long getNibbleAtCoordinatesHex(final int x, final int y) {
 
 		// Normalize the x coordinate to inside the hex view
 		final int normalizedX = x - (getHexViewLeft() + m_paddingHexLeft);
@@ -1126,11 +1146,11 @@ public final class JHexView extends JComponent {
 		// Find the row at the coordinate
 		final int row = (y - (m_paddingTop - m_charHeight)) / m_rowHeight;
 
-		final int earlierPositions = 2 * getEarlierBytes();
+		final long earlierPositions = 2L * getEarlierBytes();
 
-		final int position = earlierPositions + 2 * (row * m_bytesPerRow + column * m_bytesPerColumn) + nibbleInColumn;
+		final long position = earlierPositions + 2 * (row * m_bytesPerRow + column * m_bytesPerColumn) + nibbleInColumn;
 
-		if (position >= 2 * m_dataProvider.getDataLength()) {
+		if (position >= getNibbleCount()) {
 			return -1;
 		}
 		else {
@@ -1145,17 +1165,17 @@ public final class JHexView extends JComponent {
 	 *
 	 * @return The bounds of the nibble in the hex view.
 	 */
-	private Rectangle getNibbleBoundsHex(final int position) {
+	private Rectangle getNibbleBoundsHex(final long position) {
 
-		if (position < 2 * getFirstVisibleByte()) {
+		if (position < 2L * getFirstVisibleByte()) {
 			return new Rectangle(-1, -1, -1, -1);
 		}
 
-		if (position > 2 * getFirstVisibleByte() + 2 * getMaximumVisibleBytes()) {
+		if (position > 2L * getFirstVisibleByte() + 2 * getMaximumVisibleBytes()) {
 			return new Rectangle(-1, -1, -1, -1);
 		}
 
-		final int relativePosition = position - 2 * getFirstVisibleByte();
+		final int relativePosition = (int) (position - 2L * getFirstVisibleByte());
 
 		final int columnSize = getColumnSize();
 
@@ -1167,6 +1187,15 @@ public final class JHexView extends JComponent {
 		final int y = m_paddingTop - m_charHeight + row * m_rowHeight;
 
 		return new Rectangle(x, y, m_charWidth, m_charHeight);
+	}
+
+	/**
+	 * Returns the number of nibbles in the current data set.
+	 *
+	 * @return The number of nibbles in the current data set.
+	 */
+	private long getNibbleCount() {
+		return (long) NIBBLES_PER_BYTE * m_dataProvider.getDataLength();
 	}
 
 	/**
@@ -1306,7 +1335,7 @@ public final class JHexView extends JComponent {
 		final int firstVisible = getFirstVisibleByte();
 		final int lastVisible = firstVisible + getMaximumVisibleBytes();
 
-		return position >= 2 * firstVisible && position <= 2 * lastVisible;
+		return position >= 2L * firstVisible && position <= 2L * lastVisible;
 	}
 
 	private boolean isSelectedOffset(long currentOffset) {
@@ -1338,7 +1367,7 @@ public final class JHexView extends JComponent {
 	 * @param position The position to scroll to.
 	 */
 	private void scrollToPosition(final long position) {
-		m_scrollbar.setValue((int) position / (2 * m_bytesPerRow));
+		m_scrollbar.setValue((int) (position / (2 * m_bytesPerRow)));
 	}
 
 	/**
@@ -1373,7 +1402,8 @@ public final class JHexView extends JComponent {
 		else {
 			final int visibleRows = getNumberOfVisibleRows();
 
-			final int totalRows = m_dataProvider.getDataLength() / m_bytesPerRow;
+			final int dataLength = m_dataProvider.getDataLength();
+			final int totalRows = dataLength / m_bytesPerRow + (dataLength % m_bytesPerRow == 0 ? 0 : 1);
 			int scrollRange = 2 + totalRows - visibleRows;
 
 			if (scrollRange < 0) {
@@ -1454,6 +1484,9 @@ public final class JHexView extends JComponent {
 			// The first time the component is drawn, its size must be set.
 			updateHexViewWidth();
 			updatePreferredSize();
+
+			// The scroll range depends on the character size too.
+			setScrollBarMaximum();
 		}
 
 		// Draw the background of the hex panel
@@ -1573,6 +1606,10 @@ public final class JHexView extends JComponent {
 		m_caret.removeListener(m_listener);
 
 		m_caret.stop();
+
+		if (m_updateTimer != null) {
+			m_updateTimer.stop();
+		}
 	}
 
 	/**
@@ -1664,11 +1701,7 @@ public final class JHexView extends JComponent {
 	 */
 	public long getCurrentOffset() {
 
-		final long currentOffset = m_baseAddress + getCurrentNibble() / 2;
-
-		return m_flipBytes ?
-				(currentOffset & -m_bytesPerColumn) + m_bytesPerColumn - (currentOffset % m_bytesPerColumn) - 1 :
-					currentOffset;
+		return m_baseAddress + flipPosition(getCurrentNibble() / 2);
 	}
 
 	/**
@@ -1697,10 +1730,10 @@ public final class JHexView extends JComponent {
 	public long getFirstSelectedOffset() {
 
 		if (m_selectionLength >= 0) {
-			return (m_baseAddress + m_selectionStart) / 2;
+			return m_baseAddress + m_selectionStart / 2;
 		}
 		else {
-			return (m_baseAddress + m_selectionStart + m_selectionLength) / 2;
+			return m_baseAddress + (m_selectionStart + m_selectionLength) / 2;
 		}
 	}
 
@@ -1782,10 +1815,10 @@ public final class JHexView extends JComponent {
 		// half a selected byte counts as a fully selected byte.
 
 		if (m_selectionLength >= 0) {
-			return (m_baseAddress + m_selectionStart + m_selectionLength) / 2 + (m_baseAddress + m_selectionStart + m_selectionLength) % 2;
+			return m_baseAddress + (m_selectionStart + m_selectionLength + 1) / 2;
 		}
 		else {
-			return (m_baseAddress + m_selectionStart) / 2 + (m_baseAddress + m_selectionStart) % 2;
+			return m_baseAddress + (m_selectionStart + 1) / 2;
 		}
 	}
 
@@ -1988,6 +2021,10 @@ public final class JHexView extends JComponent {
 
 		m_bytesPerRow = value;
 
+		updateHexViewWidth();
+		updatePreferredSize();
+		setScrollBarMaximum();
+
 		repaint();
 	}
 
@@ -2011,6 +2048,9 @@ public final class JHexView extends JComponent {
 		}
 
 		m_columnSpacing = spacing;
+
+		updateHexViewWidth();
+		updatePreferredSize();
 
 		repaint();
 	}
@@ -2290,6 +2330,8 @@ public final class JHexView extends JComponent {
 		for (final ColoredRangeManager coloredRange : m_coloredRanges) {
 			coloredRange.clear();
 		}
+
+		repaint();
 	}
 
 	/**
@@ -2322,11 +2364,11 @@ public final class JHexView extends JComponent {
 
 		private void keyPressedInAsciiView(final KeyEvent arg0) {
 
-			final byte[] data = m_dataProvider.getData(getCurrentOffset(), 1);
-
-			if (getSelectionStart() >= m_dataProvider.getDataLength() * 2) {
+			if (getSelectionStart() >= getNibbleCount()) {
 				return;
 			}
+
+			final byte[] data = m_dataProvider.getData(getCurrentOffset(), 1);
 
 			data[0] = (byte) arg0.getKeyChar();
 
@@ -2337,13 +2379,12 @@ public final class JHexView extends JComponent {
 
 		private void keyPressedInHexView(final KeyEvent key) {
 
-			final byte[] data = m_dataProvider.getData(getCurrentOffset(), 1);
-
-			final long pos = m_baseAddress + getSelectionStart();
-
-			if (getSelectionStart() >= m_dataProvider.getDataLength() * 2) {
+			if (getSelectionStart() >= getNibbleCount()) {
 				return;
 			}
+
+			final byte[] data = m_dataProvider.getData(getCurrentOffset(), 1);
+			final long pos = getSelectionStart();
 
 			final int value = Character.digit(key.getKeyChar(), 16);
 
@@ -2421,7 +2462,7 @@ public final class JHexView extends JComponent {
 
 		public void keyPressed(final KeyEvent arg0) {
 
-			if (!isEnabled()) {
+			if (!isEnabled() || m_dataProvider == null) {
 				return;
 			}
 
@@ -2452,7 +2493,7 @@ public final class JHexView extends JComponent {
 
 		public void mouseDragged(final MouseEvent arg0) {
 
-			if (!isEnabled()) {
+			if (!isEnabled() || m_dataProvider == null) {
 				return;
 			}
 
@@ -2460,7 +2501,7 @@ public final class JHexView extends JComponent {
 			final int y = arg0.getY();
 
 			if (y < m_paddingTop - (m_rowHeight - m_charHeight)) {
-				scrollToPosition(2 * getFirstVisibleByte() - 2 * m_bytesPerRow);
+				scrollToPosition(2L * getFirstVisibleByte() - 2 * m_bytesPerRow);
 
 				if (getSelectionLength() - 2 * m_bytesPerRow < 0) {
 					return;
@@ -2470,16 +2511,16 @@ public final class JHexView extends JComponent {
 			}
 			else if (y >= m_rowHeight * getNumberOfVisibleRows()) {
 
-				scrollToPosition(2 * getFirstVisibleByte() + 2 * m_bytesPerRow);
+				scrollToPosition(2L * getFirstVisibleByte() + 2 * m_bytesPerRow);
 
-				if (getSelectionLength() + 2 * m_bytesPerRow > 2 * (m_dataProvider.getDataLength() - getSelectionStart())) {
+				if (getSelectionLength() + 2 * m_bytesPerRow > getNibbleCount() - getSelectionStart()) {
 					return;
 				}
 
 				setSelectionLength(getSelectionLength() + 2 * m_bytesPerRow);
 			}
 			else {
-				final int position = getNibbleAtCoordinate(x, y);
+				final long position = getNibbleAtCoordinate(x, y);
 
 				if (position != -1) {
 					setSelectionLength(position - getSelectionStart());
@@ -2518,7 +2559,7 @@ public final class JHexView extends JComponent {
 				final int x = event.getX();
 				final int y = event.getY();
 
-				final int position = getNibbleAtCoordinate(x, y);
+				final long position = getNibbleAtCoordinate(x, y);
 
 				if (position != -1) {
 
@@ -2551,7 +2592,7 @@ public final class JHexView extends JComponent {
 				final int x = event.getX();
 				final int y = event.getY();
 
-				final int position = getNibbleAtCoordinate(x, y);
+				final long position = getNibbleAtCoordinate(x, y);
 
 				if (position != -1) {
 
@@ -2680,7 +2721,10 @@ public final class JHexView extends JComponent {
 
 		public void actionPerformed(final ActionEvent arg0) {
 
-			if (m_dataProvider.hasData(m_offset, m_size)) {
+			if (m_dataProvider == null) {
+				((Timer) arg0.getSource()).stop();
+			}
+			else if (m_dataProvider.hasData(m_offset, m_size)) {
 
 				JHexView.this.setEnabled(true);
 				setDefinitionStatus(DefinitionStatus.DEFINED);

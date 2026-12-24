@@ -1,0 +1,313 @@
+package tv.porst.jhexview;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.awt.Color;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.awt.image.BufferedImage;
+import java.util.Arrays;
+
+import javax.swing.SwingUtilities;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+import tv.porst.jhexview.JHexView.DefinitionStatus;
+
+class JHexViewTest {
+
+	/** Data that starts at a base address and is generated or stored. */
+	private static class Provider implements IDataProvider {
+		final long base;
+		final byte[] bytes;
+		final int length;
+
+		Provider(final long base, final byte[] bytes) {
+			this.base = base;
+			this.bytes = bytes;
+			this.length = bytes.length;
+		}
+
+		/** Zero-filled data that is not held in memory. */
+		Provider(final int length) {
+			this.base = 0;
+			this.bytes = null;
+			this.length = length;
+		}
+
+		private void check(final long offset, final int size) {
+			if (offset < base || offset + size > base + length) {
+				throw new IndexOutOfBoundsException(offset + "+" + size);
+			}
+		}
+
+		public void addListener(final IDataChangedListener listener) { }
+
+		public void removeListener(final IDataChangedListener listener) { }
+
+		public byte[] getData() {
+			return getData(base, length);
+		}
+
+		public byte[] getData(final long offset, final int size) {
+			check(offset, size);
+			if (bytes == null) {
+				return new byte[size];
+			}
+			final int start = (int) (offset - base);
+			return Arrays.copyOfRange(bytes, start, start + size);
+		}
+
+		public int getDataLength() {
+			return length;
+		}
+
+		public boolean hasData(final long start, final int size) {
+			return true;
+		}
+
+		public boolean isEditable() {
+			return true;
+		}
+
+		public boolean keepTrying() {
+			return false;
+		}
+
+		public void setData(final long offset, final byte[] data) {
+			check(offset, data.length);
+			System.arraycopy(data, 0, bytes, (int) (offset - base), data.length);
+		}
+	}
+
+	private JHexView view;
+
+	private interface Block {
+		void run() throws Exception;
+	}
+
+	private static void onEdt(final Block block) throws Exception {
+		final Throwable[] error = new Throwable[1];
+		SwingUtilities.invokeAndWait(() -> {
+			try {
+				block.run();
+			} catch (final Throwable t) {
+				error[0] = t;
+			}
+		});
+		if (error[0] != null) {
+			throw new AssertionError(error[0]);
+		}
+	}
+
+	private void open(final IDataProvider provider, final long base, final int height) throws Exception {
+		onEdt(() -> {
+			view = new JHexView();
+			view.setBaseAddress(base);
+			view.setSize(800, height);
+			view.doLayout();
+			if (provider != null) {
+				view.setData(provider);
+				view.setDefinitionStatus(DefinitionStatus.DEFINED);
+				view.setEnabled(true);
+			}
+		});
+		onEdt(() -> { }); // Let the resize event arrive.
+		paint();
+	}
+
+	private BufferedImage paint() throws Exception {
+		final BufferedImage image = new BufferedImage(800, view.getHeight(), BufferedImage.TYPE_INT_RGB);
+		onEdt(() -> view.paint(image.getGraphics()));
+		return image;
+	}
+
+	private void type(final char c) throws Exception {
+		onEdt(() -> view.getKeyListeners()[0].keyPressed(
+				new KeyEvent(view, KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.getExtendedKeyCodeForChar(c), c)));
+	}
+
+	private void press(final String action) throws Exception {
+		onEdt(() -> view.getActionMap().get(action).actionPerformed(new ActionEvent(view, 0, action)));
+	}
+
+	private static int count(final BufferedImage image, final Color color) {
+		int count = 0;
+		for (int y = 0; y < image.getHeight(); y++) {
+			for (int x = 0; x < image.getWidth(); x++) {
+				if ((image.getRGB(x, y) & 0xFFFFFF) == (color.getRGB() & 0xFFFFFF)) {
+					count++;
+				}
+			}
+		}
+		return count;
+	}
+
+	private static int[] pixels(final BufferedImage image, final int x, final int width) {
+		return image.getRGB(x, 0, width, image.getHeight() - 20, null, 0, width);
+	}
+
+	@AfterEach
+	void tearDown() throws Exception {
+		if (view != null) {
+			onEdt(view::dispose);
+		}
+	}
+
+	@Test
+	void selectionOffsetsIncludeTheBaseAddress() throws Exception {
+		open(new Provider(0x1000, new byte[64]), 0x1000, 300);
+		onEdt(() -> {
+			view.setCurrentOffset(0x1002);
+			view.setSelectionLength(4);
+		});
+		assertEquals(0x1002, view.getFirstSelectedOffset());
+		assertEquals(0x1004, view.getLastSelectedOffset());
+	}
+
+	@Test
+	void typingHexDigitsWorksWithAnOddBaseAddress() throws Exception {
+		final Provider provider = new Provider(1, new byte[4]);
+		open(provider, 1, 300);
+		type('A');
+		type('5');
+		assertArrayEquals(new byte[] { (byte) 0xA5, 0, 0, 0 }, provider.bytes);
+	}
+
+	@Test
+	void typingAtTheEndIsIgnored() throws Exception {
+		final Provider provider = new Provider(0, new byte[2]);
+		open(provider, 0, 300);
+		onEdt(() -> view.setCurrentOffset(2));
+		type('A');
+		assertArrayEquals(new byte[2], provider.bytes);
+	}
+
+	@Test
+	void flippedViewDrawsAScrolledIncompleteColumn() throws Exception {
+		open(new Provider(0, new byte[16 * 40 + 1]), 0, 150);
+		onEdt(() -> {
+			view.setFlipBytes(true);
+			view.setCurrentOffset(16 * 40);
+		});
+		assertEquals(view.getLastOffset(), view.getFirstVisibleOffset() + view.getVisibleBytes());
+		paint();
+	}
+
+	@Test
+	void theLastRowCanBeReached() throws Exception {
+		open(new Provider(0, new byte[16 * 40 + 1]), 0, 150);
+		onEdt(() -> view.setCurrentOffset(16 * 40));
+		assertEquals(view.getLastOffset(), view.getFirstVisibleOffset() + view.getVisibleBytes());
+	}
+
+	@Test
+	void flippedIncompleteColumnIsReversed() throws Exception {
+		// Flipping 1,2,3 has to look like an unflipped 3,2,1.
+		open(new Provider(0, new byte[] { 1, 2, 3 }), 0, 100);
+		onEdt(() -> {
+			view.setBytesPerColumn(4);
+			view.setFlipBytes(true);
+		});
+		final int width = view.getHexViewWidth();
+		final int[] flipped = pixels(paint(), 80, width);
+		onEdt(view::dispose);
+		open(new Provider(0, new byte[] { 3, 2, 1 }), 0, 100);
+		onEdt(() -> view.setBytesPerColumn(4));
+		assertArrayEquals(pixels(paint(), 80, width), flipped);
+	}
+
+	@Test
+	void editingAFlippedIncompleteColumnStaysInBounds() throws Exception {
+		final Provider provider = new Provider(0, new byte[3]);
+		open(provider, 0, 300);
+		onEdt(() -> {
+			view.setBytesPerColumn(4);
+			view.setFlipBytes(true);
+		});
+		type('7');
+		assertArrayEquals(new byte[] { 0, 0, 0x70 }, provider.bytes);
+	}
+
+	@Test
+	void arrowKeysAreIgnoredWithoutData() throws Exception {
+		open(null, 0, 300);
+		press("RIGHT");
+		press("PAGE_DOWN");
+		assertEquals(0, view.getCurrentOffset());
+	}
+
+	@Test
+	void highBytesAreNotDrawnAsHalfwidthKatakana() throws Exception {
+		// 0x80 is a control character and has to be drawn as a dot.
+		final byte[] high = new byte[16];
+		Arrays.fill(high, (byte) 0x80);
+		open(new Provider(0, high), 0, 100);
+		final int x = 100 + view.getHexViewWidth() + 5;
+		final int[] actual = pixels(paint(), x, 200);
+		onEdt(view::dispose);
+		final byte[] dots = new byte[16];
+		Arrays.fill(dots, (byte) '.');
+		open(new Provider(0, dots), 0, 100);
+		assertArrayEquals(pixels(paint(), x, 200), actual);
+	}
+
+	@Test
+	void scrollsInDataLargerThanOneGigabyte() throws Exception {
+		open(new Provider(1500000000), 0, 300);
+		onEdt(() -> view.setCurrentOffset(1400000000));
+		paint();
+		final long first = view.getFirstVisibleOffset();
+		assertTrue(first <= 1400000000 && first + view.getVisibleBytes() > 1400000000, "first visible: " + first);
+		press("RIGHT");
+		press("RIGHT");
+		assertEquals(1400000001, view.getCurrentOffset());
+	}
+
+	@Test
+	void changingTheRowLayoutUpdatesTheHexViewWidth() throws Exception {
+		open(new Provider(0, new byte[64]), 0, 300);
+		final int before = view.getHexViewWidth();
+		onEdt(() -> view.setBytesPerRow(32));
+		final int wide = view.getHexViewWidth();
+		assertTrue(wide > before);
+		onEdt(() -> view.setColumnSpacing(10));
+		assertTrue(view.getHexViewWidth() > wide);
+	}
+
+	@Test
+	void nullRangeColorsKeepTheDefaults() throws Exception {
+		open(new Provider(0, new byte[16]), 0, 100);
+		final int[] plain = pixels(paint(), 0, 780);
+		onEdt(() -> view.colorize(0, 0, 16, null, null));
+		assertArrayEquals(plain, pixels(paint(), 0, 780));
+	}
+
+	@Test
+	void nullColormapForegroundKeepsTheTextVisible() throws Exception {
+		open(new Provider(0, new byte[16]), 0, 100);
+		onEdt(() -> {
+			view.setFontColorHexView1(Color.MAGENTA);
+			view.setFontColorHexView2(Color.MAGENTA);
+			view.setColormap(new IColormap() {
+				public boolean colorize(final byte[] data, final long offset) {
+					return true;
+				}
+
+				public Color getBackgroundColor(final byte[] data, final long offset) {
+					return Color.CYAN;
+				}
+
+				public Color getForegroundColor(final byte[] data, final long offset) {
+					return null;
+				}
+			});
+		});
+		final BufferedImage image = paint();
+		assertTrue(count(image, Color.CYAN) > 0);
+		assertTrue(count(image, Color.MAGENTA) > 0);
+	}
+}
