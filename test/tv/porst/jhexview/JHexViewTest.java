@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import javax.swing.JScrollBar;
 import javax.swing.SwingUtilities;
 
 import org.junit.jupiter.api.AfterEach;
@@ -935,5 +936,38 @@ class JHexViewTest {
 			view.setBytesPerRow(32);
 		});
 		assertEquals(1600, view.getFirstVisibleOffset());
+	}
+
+	private JScrollBar horizontalScrollBar() {
+		return (JScrollBar) view.getComponent(1);
+	}
+
+	private void resize(final int width) throws Exception {
+		onEdt(() -> {
+			view.setSize(width, 300);
+			view.doLayout();
+		});
+		onEdt(() -> { }); // Let the resize event arrive.
+		paint();
+	}
+
+	@Test
+	void resizingKeepsTheHorizontalScrollPosition() throws Exception {
+		open(new Provider(0, new byte[64]), 0, 300);
+		resize(300);
+		onEdt(() -> horizontalScrollBar().setValue(20));
+		resize(301);
+		assertEquals(20, horizontalScrollBar().getValue());
+	}
+
+	@Test
+	void theRightEdgeCanBeReached() throws Exception {
+		open(new Provider(0, new byte[64]), 0, 300);
+		for (int width = 300; width < 310; width++) {
+			resize(width);
+			onEdt(() -> horizontalScrollBar().setValue(1000));
+			final int right = asciiX(16) - 2 - horizontalScrollBar().getValue() * charWidth();
+			assertTrue(right <= width - view.getComponent(0).getWidth(), "width " + width + ": " + right);
+		}
 	}
 }

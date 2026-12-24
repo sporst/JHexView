@@ -1474,7 +1474,8 @@ public final class JHexView extends JComponent {
 
 			m_scrollbar.setMaximum(scrollRange);
 
-			final int totalWidth = getAsciiViewLeft() + m_paddingAsciiLeft + m_charWidth * m_bytesPerRow;
+			// The width does not depend on the current scroll position.
+			final int totalWidth = m_offsetViewWidth + m_hexViewWidth + m_paddingAsciiLeft + m_charWidth * m_bytesPerRow;
 
 			final int realWidth = getWidth() - m_scrollbar.getWidth();
 
@@ -1483,7 +1484,10 @@ public final class JHexView extends JComponent {
 				m_horizontalScrollbar.setEnabled(false);
 			}
 			else {
-				m_horizontalScrollbar.setMaximum((totalWidth - realWidth) / m_charWidth + 1);
+				// Round up so that the last character is completely visible.
+				final int hiddenColumns = (totalWidth - realWidth + m_charWidth - 1) / m_charWidth;
+
+				m_horizontalScrollbar.setMaximum(hiddenColumns + 1);
 				m_horizontalScrollbar.setEnabled(true);
 			}
 		}
