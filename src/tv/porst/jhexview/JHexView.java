@@ -2842,6 +2842,11 @@ public final class JHexView extends JComponent {
 		}
 
 		public void mouseExited(final MouseEvent arg0) {
+
+			// No row is that far up, so nothing is highlighted.
+			m_lastMouseY = Integer.MIN_VALUE;
+
+			repaint();
 		}
 
 		public void mouseMoved(final MouseEvent arg0) {

@@ -1162,4 +1162,16 @@ class JHexViewTest {
 		onEdt(() -> view.setSelectionLength(4));
 		assertEquals(5, calls.size());
 	}
+
+	@Test
+	void theHoverHighlightDisappearsWhenTheMouseLeaves() throws Exception {
+		open(new Provider(0, new byte[64]), 0, 300);
+		resize(300); // Scrolled horizontally, the text reaches the left edge.
+		onEdt(() -> horizontalScrollBar().setValue(20));
+		final BufferedImage before = paint();
+		onEdt(() -> hover(5));
+		assertFalse(Arrays.equals(pixels(before, 0, 280), pixels(paint(), 0, 280)));
+		onEdt(() -> view.getMouseListeners()[0].mouseExited(new MouseEvent(view, MouseEvent.MOUSE_EXITED, 0, 0, -1, 12, 0, false)));
+		assertArrayEquals(pixels(before, 0, 280), pixels(paint(), 0, 280));
+	}
 }
