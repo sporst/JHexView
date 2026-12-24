@@ -302,6 +302,11 @@ public final class JHexView extends JComponent {
 	private boolean m_waitingForData = false;
 
 	/**
+	 * Determines whether the component is enabled after it waited for data.
+	 */
+	private boolean m_enabledAfterWaiting = false;
+
+	/**
 	 * Default internal listener that is used to handle various events.
 	 */
 	private final InternalListener m_listener = new InternalListener();
@@ -1674,7 +1679,7 @@ public final class JHexView extends JComponent {
 				// periodically rechecks if the missing data is finally available.
 
 				setDefinitionStatus(DefinitionStatus.UNDEFINED); // Stops the old timer.
-				setEnabled(false);
+				m_enabled = false; // Keep what the program wants.
 
 				m_waitingForData = true;
 
@@ -2317,7 +2322,10 @@ public final class JHexView extends JComponent {
 	 */
 	private void stopWaitingForData() {
 
-		m_waitingForData = false;
+		if (m_waitingForData) {
+			m_waitingForData = false;
+			setEnabled(m_enabledAfterWaiting);
+		}
 
 		if (m_updateTimer != null) {
 			m_updateTimer.stop();
@@ -2329,7 +2337,6 @@ public final class JHexView extends JComponent {
 	 */
 	private void showAvailableData() {
 		setDefinitionStatus(DefinitionStatus.DEFINED);
-		setEnabled(true);
 	}
 
 	/**
@@ -2339,6 +2346,9 @@ public final class JHexView extends JComponent {
 	 */
 	@Override
 	public void setEnabled(final boolean enabled) {
+
+		// Remember what the program wants, even if the component is already disabled.
+		m_enabledAfterWaiting = enabled;
 
 		if (enabled == m_enabled) {
 			return;

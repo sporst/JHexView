@@ -1110,4 +1110,35 @@ class JHexViewTest {
 		waitForCheck();
 		assertEquals(DefinitionStatus.UNDEFINED, view.getDefinitionStatus());
 	}
+
+	@Test
+	void aViewDisabledByTheProgramStaysDisabledWhenDataArrives() throws Exception {
+		final LoadingProvider provider = new LoadingProvider(true);
+		open(provider, 0, 300);
+		onEdt(() -> view.setEnabled(false));
+		provider.loaded = true;
+		waitForCheck();
+		assertEquals(DefinitionStatus.DEFINED, view.getDefinitionStatus());
+		assertFalse(view.isEnabled());
+
+		// The same if it was disabled before the data was missing
+		provider.loaded = false;
+		paint();
+		assertEquals(DefinitionStatus.UNDEFINED, view.getDefinitionStatus());
+		provider.loaded = true;
+		waitForCheck();
+		assertEquals(DefinitionStatus.DEFINED, view.getDefinitionStatus());
+		assertFalse(view.isEnabled());
+	}
+
+	@Test
+	void anEnabledViewIsEnabledAgainWhenDataArrives() throws Exception {
+		final LoadingProvider provider = new LoadingProvider(true);
+		open(provider, 0, 300);
+		assertFalse(view.isEnabled());
+		provider.loaded = true;
+		waitForCheck();
+		assertEquals(DefinitionStatus.DEFINED, view.getDefinitionStatus());
+		assertTrue(view.isEnabled());
+	}
 }
