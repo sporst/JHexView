@@ -1726,7 +1726,10 @@ public final class JHexView extends JComponent {
 	 */
 	public long getCurrentOffset() {
 
-		return m_baseAddress + flipPosition(getCurrentNibble() / 2);
+		final long position = getCurrentNibble() / 2;
+
+		// Only the hex view flips bytes.
+		return m_baseAddress + (m_activeView == Views.HEX_VIEW ? flipPosition(position) : position);
 	}
 
 	/**
@@ -2610,14 +2613,15 @@ public final class JHexView extends JComponent {
 				if (position != -1) {
 
 					m_caret.setVisible(true);
-					setCurrentPosition(position);
-
+					// Listeners can ask for the current offset, which depends on the active view.
 					if (isInsideHexView(x, y)) {
 						m_activeView = Views.HEX_VIEW;
 					}
 					else if (isInsideAsciiView(x, y)) {
 						m_activeView = Views.ASCII_VIEW;
 					}
+
+					setCurrentPosition(position);
 
 					repaint();
 				}

@@ -11,7 +11,9 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 import javax.swing.SwingUtilities;
 
@@ -505,5 +507,32 @@ class JHexViewTest {
 		final int[][] actual = drawSelection(bytes, true, false, 0, 2);
 		assertArrayEquals(drawSelection(shown, false, false, 0, 2)[0], actual[0]);
 		assertArrayEquals(drawSelection(bytes, false, false, 2, 2)[1], actual[1]);
+	}
+
+	private int charWidth() {
+		return new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).getGraphics().getFontMetrics(view.getFont()).charWidth('0');
+	}
+
+	/** Returns the x coordinate of a character in the ASCII view. */
+	private int asciiX(final int character) {
+		return 20 + 8 * charWidth() + view.getHexViewWidth() + 10 + character * charWidth() + 2;
+	}
+
+	@Test
+	void clickingInTheAsciiViewReportsTheClickedByteIfBytesAreFlipped() throws Exception {
+		open(new Provider(0x1000, new byte[8]), 0x1000, 300);
+		final List<Long> offsets = new ArrayList<Long>();
+		onEdt(() -> {
+			view.setBytesPerColumn(4);
+			view.setFlipBytes(true);
+			view.setMenuCreator(offset -> {
+				offsets.add(offset);
+				return null;
+			});
+			view.addHexListener((start, length) -> offsets.add(view.getCurrentOffset()));
+		});
+		final MouseEvent event = new MouseEvent(view, MouseEvent.MOUSE_PRESSED, 0, 0, asciiX(1), 12, 1, true, MouseEvent.BUTTON3);
+		onEdt(() -> view.getMouseListeners()[0].mousePressed(event));
+		assertEquals(Arrays.asList(0x1001L, 0x1001L), offsets);
 	}
 }
