@@ -1454,6 +1454,41 @@ public final class JHexView extends JComponent {
 		}
 	}
 
+	/**
+	 * Converts the caret position and the selection after the active view
+	 * changed so that they refer to the same bytes as before. If these bytes
+	 * are not next to each other in the new view, the selection is cleared.
+	 */
+	private void convertSelection() {
+
+		// Used if nothing is selected afterwards.
+		long newStart = 2 * flipPosition(getCurrentNibble() / 2);
+		long newLength = 0;
+
+		if (m_selectionLength != 0) {
+
+			final long first = Math.min(m_selectionStart, getCurrentNibble()) / 2;
+			final long last = (Math.max(m_selectionStart, getCurrentNibble()) - 1) / 2;
+
+			long newFirst = Long.MAX_VALUE;
+			long newLast = 0;
+
+			// Bytes stay inside their column, so only the outer columns matter.
+			for (int i = 0; i < m_bytesPerColumn && first + i <= last; i++) {
+				newFirst = Math.min(newFirst, flipPosition(first + i));
+				newLast = Math.max(newLast, flipPosition(last - i));
+			}
+
+			if (newLast - newFirst == last - first) {
+				newStart = 2 * (m_selectionLength > 0 ? newFirst : newLast + 1);
+				newLength = 2 * (last - first + 1) * (m_selectionLength > 0 ? 1 : -1);
+			}
+		}
+
+		m_selectionLength = newLength;
+		setSelectionStart(newStart); // Notifies the listeners.
+	}
+
 	private void updateHexViewWidth() {
 		m_hexViewWidth = 15 + getColumnSize() * getBytesPerRow() / getBytesPerColumn();
 	}
@@ -2728,13 +2763,9 @@ public final class JHexView extends JComponent {
 
 			// Switch between hex and ASCII view
 
-			if (m_activeView == Views.HEX_VIEW) {
-				m_activeView = Views.ASCII_VIEW;
-				setSelectionStart(getSelectionStart() - getSelectionStart() % 2);
-			}
-			else {
-				m_activeView = Views.HEX_VIEW;
-			}
+			m_activeView = m_activeView == Views.HEX_VIEW ? Views.ASCII_VIEW : Views.HEX_VIEW;
+
+			convertSelection();
 
 			m_caret.setVisible(true);
 			repaint();

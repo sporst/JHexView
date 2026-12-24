@@ -420,6 +420,7 @@ class JHexViewTest {
 			view.setFlipBytes(true);
 		});
 		press("TAB");
+		onEdt(() -> view.setCurrentOffset(0x1000));
 		type('a');
 		type('b');
 		type('c');
@@ -597,5 +598,77 @@ class JHexViewTest {
 		actual = draw(TEXT, true, () -> hover(20 + 8 * charWidth() + 12));
 		assertArrayEquals(draw(FLIPPED_TEXT, false, () -> hover(20 + 8 * charWidth() + 12))[0], actual[0]);
 		assertArrayEquals(draw(TEXT, false, () -> hover(asciiX(3)))[1], actual[1]);
+	}
+
+	private void select(final int startNibble, final int length) throws Exception {
+		onEdt(() -> {
+			view.setSelectionLength(0);
+			view.setCurrentOffset(0x1000 + startNibble / 2);
+			if (startNibble % 2 == 1) {
+				view.getActionMap().get("RIGHT").actionPerformed(new ActionEvent(view, 0, "RIGHT"));
+			}
+			view.setSelectionLength(length);
+		});
+	}
+
+	private void assertSelection(final long first, final long last, final long length) {
+		assertEquals(first, view.getFirstSelectedOffset());
+		assertEquals(last, view.getLastSelectedOffset());
+		assertEquals(length, view.getSelectionLength());
+	}
+
+	@Test
+	void switchingTheViewKeepsTheCaretOnTheSameByteIfBytesAreFlipped() throws Exception {
+		open(new Provider(0x1000, new byte[8]), 0x1000, 300);
+		onEdt(() -> {
+			view.setBytesPerColumn(4);
+			view.setFlipBytes(true);
+		});
+		assertEquals(0x1003, view.getCurrentOffset());
+		press("TAB");
+		assertEquals(0x1003, view.getCurrentOffset());
+		press("TAB");
+		assertEquals(0x1003, view.getCurrentOffset());
+	}
+
+	@Test
+	void switchingTheViewKeepsTheSelectedBytesIfBytesAreFlipped() throws Exception {
+		open(new Provider(0x1000, new byte[8]), 0x1000, 300);
+		onEdt(() -> {
+			view.setBytesPerColumn(4);
+			view.setFlipBytes(true);
+		});
+		// The first two bytes in the hex view are the third and fourth byte of the data.
+		select(0, 4);
+		press("TAB");
+		assertSelection(0x1002, 0x1004, 4);
+		press("TAB");
+		assertSelection(0x1000, 0x1002, 4);
+
+		// The direction of the selection is kept.
+		select(4, -4);
+		press("TAB");
+		assertSelection(0x1002, 0x1004, -4);
+		press("TAB");
+
+		// Complete columns are the same in both views.
+		select(0, 16);
+		press("TAB");
+		assertSelection(0x1000, 0x1008, 16);
+		press("TAB");
+
+		// Parts of two columns are not next to each other in the ASCII view.
+		select(4, 8);
+		press("TAB");
+		assertEquals(0, view.getSelectionLength());
+		assertEquals(0x1005, view.getCurrentOffset());
+	}
+
+	@Test
+	void switchingToTheAsciiViewKeepsPartlySelectedBytes() throws Exception {
+		open(new Provider(0x1000, new byte[8]), 0x1000, 300);
+		select(3, 4);
+		press("TAB");
+		assertSelection(0x1001, 0x1004, 6);
 	}
 }
