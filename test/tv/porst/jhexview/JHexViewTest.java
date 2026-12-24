@@ -581,4 +581,21 @@ class JHexViewTest {
 		assertArrayEquals(draw(FLIPPED_TEXT, false, () -> view.setColormap(colormap))[0], actual[0]);
 		assertArrayEquals(draw(TEXT, false, () -> view.setColormap(colormap))[1], actual[1]);
 	}
+
+	private void hover(final int x) {
+		view.getMouseMotionListeners()[0].mouseMoved(new MouseEvent(view, MouseEvent.MOUSE_MOVED, 0, 0, x, 12, 0, false));
+	}
+
+	@Test
+	void hoveringHighlightsTheSameByteInBothViewsIfBytesAreFlipped() throws Exception {
+		// "a" is the first character but the fourth byte in the hex view.
+		int[][] actual = draw(TEXT, true, () -> hover(asciiX(0)));
+		assertArrayEquals(draw(FLIPPED_TEXT, false, () -> hover(asciiX(3)))[0], actual[0]);
+		assertArrayEquals(draw(TEXT, false, () -> hover(asciiX(0)))[1], actual[1]);
+
+		// The first byte in the hex view is "d".
+		actual = draw(TEXT, true, () -> hover(20 + 8 * charWidth() + 12));
+		assertArrayEquals(draw(FLIPPED_TEXT, false, () -> hover(20 + 8 * charWidth() + 12))[0], actual[0]);
+		assertArrayEquals(draw(TEXT, false, () -> hover(asciiX(3)))[1], actual[1]);
+	}
 }

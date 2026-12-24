@@ -809,7 +809,7 @@ public final class JHexView extends JComponent {
 			// If the mouse is in the ASCII view it is necessary
 			// to highlight two nibbles.
 
-			final long first = 2 * m_lastHighlightedNibble / 2; // Don't change.
+			final long first = 2 * flipPosition(m_lastHighlightedNibble / 2);
 
 			Rectangle r = getNibbleBoundsHex(first);
 			g.fillRect((int) r.getX(), (int) r.getY(), (int) r.getWidth(), (int) r.getHeight());
@@ -819,7 +819,8 @@ public final class JHexView extends JComponent {
 		}
 
 		// Highlight the byte in the ASCII panel too.
-		final Rectangle r = getByteBoundsAscii(m_lastHighlightedNibble);
+		final long position = m_lastHighlightedNibble / 2;
+		final Rectangle r = getByteBoundsAscii(2 * (lastHighlightedView == Views.HEX_VIEW ? flipPosition(position) : position));
 		g.fillRect((int) r.getX(), (int) r.getY(), (int) r.getWidth(), (int) r.getHeight());
 	}
 
