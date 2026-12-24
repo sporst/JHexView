@@ -113,6 +113,12 @@ public final class JHexView extends JComponent {
 	private int m_hexViewWidth = 270;
 
 	/**
+	 * Flag that indicates whether the width of the hex view was set explicitly
+	 * and must not be calculated when the component is drawn.
+	 */
+	private boolean m_customHexViewWidth = false;
+
+	/**
 	 * Width of the space between columns in pixels.
 	 */
 	private int m_columnSpacing = 4;
@@ -1569,6 +1575,7 @@ public final class JHexView extends JComponent {
 	}
 
 	private void updateHexViewWidth() {
+		m_customHexViewWidth = false;
 		m_hexViewWidth = 15 + NIBBLES_PER_BYTE * m_bytesPerRow * m_charWidth + getColumnsPerRow() * m_columnSpacing;
 	}
 
@@ -1585,8 +1592,8 @@ public final class JHexView extends JComponent {
 	 * Calculates and sets the preferred size of the component.
 	 */
 	private void updatePreferredSize() {
-		// TODO: Improve this
-		final int width = m_offsetViewWidth + m_hexViewWidth + 18 * m_charWidth + m_scrollbar.getWidth();
+		final int asciiViewWidth = m_paddingAsciiLeft + m_bytesPerRow * m_charWidth + m_paddingAsciiLeft;
+		final int width = m_offsetViewWidth + m_hexViewWidth + asciiViewWidth + m_scrollbar.getPreferredSize().width;
 		setPreferredSize(new Dimension(width, getHeight()));
 		revalidate();
 	}
@@ -1607,7 +1614,10 @@ public final class JHexView extends JComponent {
 			m_firstDraw = false;
 
 			// The first time the component is drawn, its size must be set.
-			updateHexViewWidth();
+			if (!m_customHexViewWidth) {
+				updateHexViewWidth();
+			}
+
 			updatePreferredSize();
 
 			// The scroll range depends on the character size too.
@@ -2411,6 +2421,7 @@ public final class JHexView extends JComponent {
 		// The proportions of the hex window change significantly.
 		// Just start over when the next repaint event comes.
 		m_firstDraw = true;
+		m_customHexViewWidth = false;
 
 		repaint();
 	}
@@ -2429,7 +2440,9 @@ public final class JHexView extends JComponent {
 		}
 
 		m_hexViewWidth = width;
+		m_customHexViewWidth = true;
 
+		updatePreferredSize();
 		setScrollBarMaximum();
 
 		repaint();

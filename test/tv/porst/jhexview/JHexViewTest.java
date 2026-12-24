@@ -1032,4 +1032,34 @@ class JHexViewTest {
 					image.getRGB(80, top + rowHeight, width, rowHeight, null, 0, width), name);
 		}
 	}
+
+	@Test
+	void everythingFitsIntoThePreferredWidth() throws Exception {
+		open(new Provider(0, new byte[64]), 0, 300);
+		for (final int bytesPerRow : new int[] { 8, 16, 32 }) {
+			onEdt(() -> view.setBytesPerRow(bytesPerRow));
+			resize(view.getPreferredSize().width);
+			assertFalse(horizontalScrollBar().isEnabled(), bytesPerRow + " per row");
+			assertTrue(view.getWidth() - view.getComponent(0).getWidth() - asciiX(bytesPerRow) < 3 * charWidth(), bytesPerRow + " per row");
+		}
+		onEdt(() -> view.setHexViewWidth(600));
+		resize(view.getPreferredSize().width);
+		assertFalse(horizontalScrollBar().isEnabled());
+	}
+
+	@Test
+	void theHexViewWidthCanBeSetBeforeTheFirstPaint() throws Exception {
+		onEdt(() -> {
+			view = new JHexView();
+			view.setSize(800, 300);
+			view.setHexViewWidth(400);
+		});
+		paint();
+		assertEquals(400, view.getHexViewWidth());
+
+		// Other changes of the layout calculate the width again.
+		onEdt(() -> view.setFontSize(20));
+		paint();
+		assertTrue(view.getHexViewWidth() != 400);
+	}
 }
