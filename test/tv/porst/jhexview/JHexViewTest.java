@@ -2,6 +2,7 @@ package tv.porst.jhexview;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -969,5 +970,30 @@ class JHexViewTest {
 			final int right = asciiX(16) - 2 - horizontalScrollBar().getValue() * charWidth();
 			assertTrue(right <= width - view.getComponent(0).getWidth(), "width " + width + ": " + right);
 		}
+	}
+
+	@Test
+	void theHorizontalScrollBarFollowsTheLayout() throws Exception {
+		open(new Provider(0, new byte[64]), 0, 300);
+		resize(asciiX(16) + 25);
+		assertFalse(horizontalScrollBar().isEnabled());
+
+		onEdt(() -> view.setAddressMode(JHexView.AddressMode.BIT64));
+		assertTrue(horizontalScrollBar().isEnabled());
+		onEdt(() -> view.setAddressMode(JHexView.AddressMode.BIT32));
+		assertFalse(horizontalScrollBar().isEnabled());
+
+		onEdt(() -> view.setBytesPerColumn(1));
+		assertTrue(horizontalScrollBar().isEnabled());
+		onEdt(() -> view.setBytesPerColumn(2));
+		assertFalse(horizontalScrollBar().isEnabled());
+
+		onEdt(() -> view.setColumnSpacing(20));
+		assertTrue(horizontalScrollBar().isEnabled());
+		onEdt(() -> view.setColumnSpacing(4));
+		assertFalse(horizontalScrollBar().isEnabled());
+
+		onEdt(() -> view.setHexViewWidth(600));
+		assertTrue(horizontalScrollBar().isEnabled());
 	}
 }

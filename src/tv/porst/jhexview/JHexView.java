@@ -2043,6 +2043,9 @@ public final class JHexView extends JComponent {
 
 		updateOffsetViewWidth();
 		updatePreferredSize();
+		setScrollBarMaximum();
+
+		repaint();
 	}
 
 	/**
@@ -2138,6 +2141,7 @@ public final class JHexView extends JComponent {
 
 		updateHexViewWidth();
 		updatePreferredSize();
+		setScrollBarMaximum();
 
 		repaint();
 	}
@@ -2197,6 +2201,7 @@ public final class JHexView extends JComponent {
 
 		updateHexViewWidth();
 		updatePreferredSize();
+		setScrollBarMaximum();
 
 		repaint();
 	}
@@ -2410,6 +2415,8 @@ public final class JHexView extends JComponent {
 		}
 
 		m_hexViewWidth = width;
+
+		setScrollBarMaximum();
 
 		repaint();
 	}
