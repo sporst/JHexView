@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
+import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
@@ -748,5 +749,25 @@ class JHexViewTest {
 		select(2, 4);
 		onEdt(() -> view.setData(null));
 		assertSelection(0x1000, 0x1000, 0);
+	}
+
+	@Test
+	void draggingInsideTheOuterRowsDoesNotScroll() throws Exception {
+		open(new Provider(0, new byte[16 * 100]), 0, 150);
+		onEdt(() -> view.getMouseWheelListeners()[0].mouseWheelMoved(new MouseWheelEvent(view, 0, 0, 0, 0, 0, 0, false,
+				MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, 2)));
+
+		final FontMetrics metrics = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).getGraphics().getFontMetrics(view.getFont());
+		final int top = 16 - metrics.getAscent();
+		final int rows = view.getVisibleBytes() / 16;
+
+		for (final int row : new int[] { 0, rows - 1 }) {
+			for (int y = top + row * metrics.getHeight(); y < top + (row + 1) * metrics.getHeight(); y++) {
+				mouse(MouseEvent.MOUSE_PRESSED, asciiX(5), y);
+				mouse(MouseEvent.MOUSE_DRAGGED, asciiX(9), y);
+				assertEquals(32, view.getFirstVisibleOffset(), "y: " + y);
+				assertSelection(32 + 16 * row + 5, 32 + 16 * row + 9, 8);
+			}
+		}
 	}
 }

@@ -2622,13 +2622,16 @@ public final class JHexView extends JComponent {
 			final int x = arg0.getX();
 			final int y = arg0.getY();
 
-			if (y < m_paddingTop - (m_rowHeight - m_charHeight)) {
+			// The first row starts above its baseline.
+			final int top = m_paddingTop - m_charHeight;
+
+			if (y < top) {
 				scrollToPosition(2L * getFirstVisibleByte() - 2 * m_bytesPerRow);
 
 				// The length is negative if the selection ends before its start.
 				setSelectionLength(Math.max(getSelectionLength() - 2 * m_bytesPerRow, -getSelectionStart()));
 			}
-			else if (y >= m_rowHeight * getNumberOfVisibleRows()) {
+			else if (y >= top + m_rowHeight * getNumberOfVisibleRows()) {
 
 				scrollToPosition(2L * getFirstVisibleByte() + 2 * m_bytesPerRow);
 
