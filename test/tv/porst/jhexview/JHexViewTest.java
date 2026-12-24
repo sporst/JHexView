@@ -460,4 +460,50 @@ class JHexViewTest {
 		assertEquals(0, view.getFirstSelectedOffset());
 		assertEquals(0, view.getCurrentOffset());
 	}
+
+	/** Draws eight bytes in columns of four with some of them selected. */
+	private int[][] drawSelection(final byte[] bytes, final boolean flip, final boolean ascii, final int first, final int count) throws Exception {
+		open(new Provider(0x1002, bytes), 0x1002, 100);
+		onEdt(() -> {
+			view.setBytesPerColumn(4);
+			view.setFlipBytes(flip);
+			if (ascii) {
+				view.getActionMap().get("TAB").actionPerformed(new ActionEvent(view, 0, "TAB"));
+			}
+			view.setCurrentOffset(0x1002 + first);
+			view.setSelectionLength(2 * count);
+		});
+		final BufferedImage image = paint();
+		assertTrue(count(image, Color.YELLOW) > 0);
+		final int width = view.getHexViewWidth();
+		onEdt(view::dispose);
+		return new int[][] { pixels(image, 80, width - 5), pixels(image, 80 + width, 200) };
+	}
+
+	@Test
+	void selectionInTheAsciiViewMatchesFlippedBytes() throws Exception {
+		final byte[] bytes = { 'a', 'b', 'c', 'd', 'e', 'f', 'g' };
+		final byte[] shown = { 'd', 'c', 'b', 'a', 'g', 'f', 'e' };
+
+		// "ab" is selected. The hex view shows these bytes at 2 and 3.
+		int[][] actual = drawSelection(bytes, true, true, 0, 2);
+		assertArrayEquals(drawSelection(bytes, false, true, 0, 2)[1], actual[1]);
+		assertArrayEquals(drawSelection(shown, false, false, 2, 2)[0], actual[0]);
+
+		// "e" is selected. The hex view shows it at the end of the incomplete column.
+		actual = drawSelection(bytes, true, true, 4, 1);
+		assertArrayEquals(drawSelection(bytes, false, true, 4, 1)[1], actual[1]);
+		assertArrayEquals(drawSelection(shown, false, false, 6, 1)[0], actual[0]);
+	}
+
+	@Test
+	void selectionInTheHexViewMatchesFlippedBytes() throws Exception {
+		final byte[] bytes = { 'a', 'b', 'c', 'd', 'e', 'f', 'g' };
+		final byte[] shown = { 'd', 'c', 'b', 'a', 'g', 'f', 'e' };
+
+		// The first two bytes shown in the hex view are "d" and "c".
+		final int[][] actual = drawSelection(bytes, true, false, 0, 2);
+		assertArrayEquals(drawSelection(shown, false, false, 0, 2)[0], actual[0]);
+		assertArrayEquals(drawSelection(bytes, false, false, 2, 2)[1], actual[1]);
+	}
 }

@@ -493,10 +493,7 @@ public final class JHexView extends JComponent {
 
 				if (isEnabled()) {
 
-					// Fixed: Highlighting im debugger memory window is wrong in regards to the endianess selected
-					final long normalizedOffset = m_baseAddress + flipPosition(currentOffset - m_baseAddress);
-
-							if (isSelectedOffset(normalizedOffset)) {
+							if (isSelectedOffset(currentOffset, Views.ASCII_VIEW)) {
 
 								g.setColor(m_selectionColor);
 								g.fillRect(x, y - m_charHeight, m_charWidth, m_charHeight + 2);
@@ -729,7 +726,7 @@ public final class JHexView extends JComponent {
 			}
 
 			if (isEnabled()) {
-				if (isSelectedOffset(currentOffset)) {
+				if (isSelectedOffset(currentOffset, Views.HEX_VIEW)) {
 					g.setColor(m_selectionColor);
 					g.fillRect(x, y - m_charHeight, 2 * m_charWidth, m_charHeight + 2);
 
@@ -1348,8 +1345,21 @@ public final class JHexView extends JComponent {
 		return position >= 2L * firstVisible && position <= 2L * lastVisible;
 	}
 
-	private boolean isSelectedOffset(long currentOffset) {
-		currentOffset = currentOffset - m_baseAddress;
+	/**
+	 * Determines whether the byte shown at an offset of a view is selected.
+	 *
+	 * The selection refers to the view that is active. If the bytes in the hex
+	 * view are flipped, the same bytes are at other offsets in the other view.
+	 *
+	 * @param offset The offset where the byte is shown.
+	 * @param view The view where the byte is shown.
+	 *
+	 * @return True, if the byte is selected. False, otherwise.
+	 */
+	private boolean isSelectedOffset(final long offset, final Views view) {
+
+		final long position = offset - m_baseAddress;
+		final long currentOffset = view == m_activeView ? position : flipPosition(position);
 
 		if (getSelectionLength() == 0) {
 			return false;
