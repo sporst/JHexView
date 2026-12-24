@@ -66,6 +66,8 @@ public final class JHexView extends JComponent {
 
 	private static final int NIBBLES_PER_BYTE = 2;
 
+	private static final boolean IS_MAC = System.getProperty("os.name").startsWith("Mac");
+
 	/**
 	 * List of listeners that are notified if something happens in the
 	 * hex panel component.
@@ -2483,6 +2485,30 @@ public final class JHexView extends JComponent {
 			}
 		}
 
+		/**
+		 * Determines whether a key was pressed as part of a shortcut and not to
+		 * type a character.
+		 */
+		private boolean isShortcut(final KeyEvent event) {
+
+			if (event.isAltGraphDown()) {
+				return false;
+			}
+
+			if (event.isMetaDown()) {
+				return true;
+			}
+
+			if (event.isControlDown() && event.isAltDown()) {
+				// This can be AltGr on Windows, which never types plain letters or digits.
+				final char c = event.getKeyChar();
+				return c < 128 && Character.isLetterOrDigit(c);
+			}
+
+			// The Option key of a Mac is used to type characters.
+			return event.isControlDown() || event.isAltDown() && !IS_MAC;
+		}
+
 		private void keyPressedInAsciiView(final KeyEvent arg0) {
 
 			// In the ASCII view only whole bytes can be edited.
@@ -2584,7 +2610,7 @@ public final class JHexView extends JComponent {
 
 		public void keyPressed(final KeyEvent arg0) {
 
-			if (!isEnabled() || m_dataProvider == null) {
+			if (!isEnabled() || m_dataProvider == null || isShortcut(arg0)) {
 				return;
 			}
 

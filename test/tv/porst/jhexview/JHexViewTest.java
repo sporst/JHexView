@@ -770,4 +770,40 @@ class JHexViewTest {
 			}
 		}
 	}
+
+	private void type(final char c, final int modifiers) throws Exception {
+		onEdt(() -> view.getKeyListeners()[0].keyPressed(
+				new KeyEvent(view, KeyEvent.KEY_PRESSED, 0, modifiers, KeyEvent.getExtendedKeyCodeForChar(c), c)));
+	}
+
+	@Test
+	void shortcutsDoNotChangeTheData() throws Exception {
+		final Provider provider = new Provider(0, new byte[4]);
+		open(provider, 0, 300);
+		for (int i = 0; i < 2; i++) {
+			type('c', KeyEvent.META_DOWN_MASK);
+			type('1', KeyEvent.CTRL_DOWN_MASK);
+			type('1', KeyEvent.CTRL_DOWN_MASK | KeyEvent.SHIFT_DOWN_MASK);
+			type('f', KeyEvent.CTRL_DOWN_MASK | KeyEvent.ALT_DOWN_MASK);
+			if (!System.getProperty("os.name").startsWith("Mac")) {
+				type('f', KeyEvent.ALT_DOWN_MASK);
+			}
+			assertArrayEquals(new byte[4], provider.bytes);
+			assertEquals(0, view.getCurrentOffset());
+			press("TAB");
+		}
+	}
+
+	@Test
+	void charactersThatNeedModifiersCanBeTyped() throws Exception {
+		final Provider provider = new Provider(0, new byte[4]);
+		open(provider, 0, 300);
+		press("TAB");
+		type('A', KeyEvent.SHIFT_DOWN_MASK);
+		type('@', KeyEvent.ALT_GRAPH_DOWN_MASK);
+		type('{', KeyEvent.CTRL_DOWN_MASK | KeyEvent.ALT_DOWN_MASK | KeyEvent.ALT_GRAPH_DOWN_MASK);
+		// Java 8 on Windows reports AltGr like this.
+		type('}', KeyEvent.CTRL_DOWN_MASK | KeyEvent.ALT_DOWN_MASK);
+		assertArrayEquals(new byte[] { 'A', '@', '{', '}' }, provider.bytes);
+	}
 }
