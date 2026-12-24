@@ -2511,6 +2511,11 @@ public final class JHexView extends JComponent {
 
 		private void keyPressedInAsciiView(final KeyEvent arg0) {
 
+			// Bytes are shown as Latin-1. Other characters do not fit into a byte.
+			if (arg0.getKeyChar() > 0xFF) {
+				return;
+			}
+
 			// In the ASCII view only whole bytes can be edited.
 			final long pos = getFirstSelectedNibble() / 2 * 2;
 

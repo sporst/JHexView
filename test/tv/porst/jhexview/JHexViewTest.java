@@ -806,4 +806,18 @@ class JHexViewTest {
 		type('}', KeyEvent.CTRL_DOWN_MASK | KeyEvent.ALT_DOWN_MASK);
 		assertArrayEquals(new byte[] { 'A', '@', '{', '}' }, provider.bytes);
 	}
+
+	@Test
+	void charactersThatDoNotFitIntoAByteAreIgnored() throws Exception {
+		final Provider provider = new Provider(0, new byte[2]);
+		open(provider, 0, 300);
+		press("TAB");
+		onEdt(() -> view.setSelectionLength(2));
+		type('\u0141'); // L with stroke
+		type('\u20AC'); // Euro sign
+		assertArrayEquals(new byte[2], provider.bytes);
+		assertEquals(2, view.getSelectionLength());
+		type('\u00E9'); // e with acute
+		assertArrayEquals(new byte[] { (byte) 0xE9, 0 }, provider.bytes);
+	}
 }
