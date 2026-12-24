@@ -505,7 +505,7 @@ class JHexViewTest {
 		final byte[] shown = { 'd', 'c', 'b', 'a', 'g', 'f', 'e' };
 
 		// The first two bytes shown in the hex view are "d" and "c".
-		final int[][] actual = drawSelection(bytes, true, false, 0, 2);
+		final int[][] actual = drawSelection(bytes, true, false, 3, 2);
 		assertArrayEquals(drawSelection(shown, false, false, 0, 2)[0], actual[0]);
 		assertArrayEquals(drawSelection(bytes, false, false, 2, 2)[1], actual[1]);
 	}
@@ -600,10 +600,12 @@ class JHexViewTest {
 		assertArrayEquals(draw(TEXT, false, () -> hover(asciiX(3)))[1], actual[1]);
 	}
 
+	/** Selects nibbles by their place in the hex view. */
 	private void select(final int startNibble, final int length) throws Exception {
 		onEdt(() -> {
 			view.setSelectionLength(0);
-			view.setCurrentOffset(0x1000 + startNibble / 2);
+			// Flipping columns of four bytes inverts the lowest two bits.
+			view.setCurrentOffset(0x1000 + (view.doFlipBytes() ? startNibble / 2 ^ 3 : startNibble / 2));
 			if (startNibble % 2 == 1) {
 				view.getActionMap().get("RIGHT").actionPerformed(new ActionEvent(view, 0, "RIGHT"));
 			}
@@ -670,5 +672,31 @@ class JHexViewTest {
 		select(3, 4);
 		press("TAB");
 		assertSelection(0x1001, 0x1004, 6);
+	}
+
+	@Test
+	void theCaretGoesToTheRequestedByteIfBytesAreFlipped() throws Exception {
+		// The last column is incomplete.
+		open(new Provider(0x1002, new byte[7]), 0x1002, 300);
+		onEdt(() -> {
+			view.setBytesPerColumn(4);
+			view.setFlipBytes(true);
+		});
+		for (int view = 0; view < 2; view++) {
+			for (long offset = 0x1002; offset < 0x1009; offset++) {
+				final long target = offset;
+				onEdt(() -> this.view.setCurrentOffset(target));
+				assertEquals(target, this.view.getCurrentOffset());
+			}
+			for (long offset = 0x1002; offset < 0x1009; offset++) {
+				final long target = offset;
+				onEdt(() -> this.view.gotoOffset(target));
+				assertEquals(target, this.view.getCurrentOffset());
+			}
+			// The caret can be placed behind the last byte.
+			onEdt(() -> this.view.setCurrentOffset(0x1009));
+			assertEquals(0x1009, this.view.getCurrentOffset());
+			press("TAB");
+		}
 	}
 }

@@ -951,6 +951,21 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Returns the position of the caret at a byte in the active view.
+	 *
+	 * @param offset The offset of the byte.
+	 *
+	 * @return The index of the first nibble of the byte.
+	 */
+	private long getCaretPosition(final long offset) {
+
+		final long position = offset - m_baseAddress;
+
+		// Only the hex view flips bytes.
+		return CHARACTERS_PER_BYTE * (m_activeView == Views.HEX_VIEW ? flipPosition(position) : position);
+	}
+
+	/**
 	 * Returns the character size of a single character on
 	 * the given graphics context.
 	 *
@@ -1932,7 +1947,7 @@ public final class JHexView extends JComponent {
 			throw new IllegalArgumentException("Error: Invalid offset");
 		}
 
-		setCurrentPosition(2 * realOffset);
+		setCurrentPosition(getCaretPosition(offset));
 	}
 
 	/**
@@ -2136,7 +2151,7 @@ public final class JHexView extends JComponent {
 			throw new IllegalArgumentException("Error: Invalid offset");
 		}
 
-		setCurrentPosition(CHARACTERS_PER_BYTE * (offset - m_baseAddress));
+		setCurrentPosition(getCaretPosition(offset));
 	}
 
 	/**
