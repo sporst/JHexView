@@ -2377,11 +2377,39 @@ public final class JHexView extends JComponent {
 	 */
 	private class InternalListener implements AdjustmentListener, MouseListener, MouseMotionListener, FocusListener, ICaretListener, IDataChangedListener, ComponentListener, KeyListener, MouseWheelListener {
 
+		/**
+		 * Returns the first selected nibble or the nibble at the caret if
+		 * nothing is selected.
+		 */
+		private long getFirstSelectedNibble() {
+			return getSelectionStart() + Math.min(0, getSelectionLength());
+		}
+
+		/**
+		 * Clears the selection and moves the caret to the nibble that is about
+		 * to be edited. Listeners are notified when the caret moves on after
+		 * the edit.
+		 */
+		private void moveCaretForEdit(final long position) {
+
+			m_selectionStart = position;
+			m_selectionLength = 0;
+
+			if (!isPositionVisible(position)) {
+				scrollToPosition(position);
+			}
+		}
+
 		private void keyPressedInAsciiView(final KeyEvent arg0) {
 
-			if (getSelectionStart() >= getNibbleCount()) {
+			// In the ASCII view only whole bytes can be edited.
+			final long pos = getFirstSelectedNibble() / 2 * 2;
+
+			if (pos >= getNibbleCount()) {
 				return;
 			}
+
+			moveCaretForEdit(pos);
 
 			final byte[] data = m_dataProvider.getData(getCurrentOffset(), 1);
 
@@ -2394,18 +2422,21 @@ public final class JHexView extends JComponent {
 
 		private void keyPressedInHexView(final KeyEvent key) {
 
-			if (getSelectionStart() >= getNibbleCount()) {
+			final long pos = getFirstSelectedNibble();
+
+			if (pos >= getNibbleCount()) {
 				return;
 			}
-
-			final byte[] data = m_dataProvider.getData(getCurrentOffset(), 1);
-			final long pos = getSelectionStart();
 
 			final int value = Character.digit(key.getKeyChar(), 16);
 
 			if (value == -1) {
 				return;
 			}
+
+			moveCaretForEdit(pos);
+
+			final byte[] data = m_dataProvider.getData(getCurrentOffset(), 1);
 
 			if (pos % 2 == 0) {
 				data[0] = (byte) (data[0] & 0x0F | value << 4);

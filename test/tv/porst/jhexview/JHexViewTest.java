@@ -8,6 +8,7 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
 import java.util.Arrays;
 
@@ -333,5 +334,62 @@ class JHexViewTest {
 			}
 		}
 		assertTrue(detailed > 100, "detailed blocks: " + detailed);
+	}
+
+	@Test
+	void typingHexDigitsReplacesTheStartOfTheSelection() throws Exception {
+		for (final int[] selection : new int[][] { { 2, 5 }, { 7, -5 }, { 2, 6 } }) {
+			final Provider provider = new Provider(0, new byte[4]);
+			open(provider, 0, 300);
+			onEdt(() -> {
+				view.setCurrentOffset(selection[0] / 2);
+				if (selection[0] % 2 == 1) {
+					view.getActionMap().get("RIGHT").actionPerformed(new ActionEvent(view, 0, "RIGHT"));
+				}
+				view.setSelectionLength(selection[1]);
+			});
+			type('A');
+			assertEquals(0, view.getSelectionLength());
+			type('5');
+			assertArrayEquals(new byte[] { 0, (byte) 0xA5, 0, 0 }, provider.bytes);
+			onEdt(view::dispose);
+		}
+	}
+
+	@Test
+	void typingTextReplacesTheStartOfTheSelection() throws Exception {
+		final Provider provider = new Provider(0, new byte[4]);
+		open(provider, 0, 300);
+		press("TAB");
+		onEdt(() -> {
+			view.setCurrentOffset(1);
+			view.setSelectionLength(6);
+		});
+		type('x');
+		type('y');
+		assertArrayEquals(new byte[] { 0, 'x', 'y', 0 }, provider.bytes);
+	}
+
+	@Test
+	void typingAnInvalidDigitKeepsTheSelection() throws Exception {
+		final Provider provider = new Provider(0, new byte[4]);
+		open(provider, 0, 300);
+		onEdt(() -> view.setSelectionLength(4));
+		type('g');
+		assertEquals(4, view.getSelectionLength());
+		assertArrayEquals(new byte[4], provider.bytes);
+	}
+
+	@Test
+	void typingScrollsToTheStartOfTheSelection() throws Exception {
+		open(new Provider(0, new byte[16 * 100]), 0, 150);
+		onEdt(() -> {
+			view.setSelectionLength(2 * 16 * 90);
+			view.getMouseWheelListeners()[0].mouseWheelMoved(new MouseWheelEvent(view, 0, 0, 0, 0, 0, 0, false,
+					MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, 80));
+		});
+		assertTrue(view.getFirstVisibleOffset() > 0);
+		type('A');
+		assertEquals(0, view.getFirstVisibleOffset());
 	}
 }
