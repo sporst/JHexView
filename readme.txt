@@ -13,6 +13,18 @@ http://www.the-interweb.com/serendipity/index.php?/archives/96-Hexer-1.0.0.html
 
 Dependencies: https://github.com/sporst/splib
 
+Building:
+
+JHexView needs Java 8 or newer to run. To build it, clone splib next to this
+repository and use the Gradle wrapper:
+
+  git clone https://github.com/sporst/splib ../splib
+  ./gradlew build        Builds the JAR files in build/libs and runs the tests
+  ./gradlew runSample    Starts the sample application
+
+If splib is somewhere else, add -PsplibDir=/path/to/splib. Applications need
+both the jhexview and the splib JAR file on their classpath.
+
 Features:
 
 - Displays binary data in decimal and hexadecimal order
