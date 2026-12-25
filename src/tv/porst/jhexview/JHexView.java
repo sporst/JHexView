@@ -441,34 +441,14 @@ public final class JHexView extends JComponent {
 			return;
 		}
 
+		final long newPosition = Math.max(0, Math.min(getCurrentNibble() + length, getNibbleCount()));
+
 		if (event.getModifiers() == ActionEvent.SHIFT_MASK) {
-
-			if (getSelectionStart() + getSelectionLength() + length < 0) {
-				setSelectionLength(-getSelectionStart());
-			}
-			else {
-
-				if (getSelectionStart() + getSelectionLength() + length < getNibbleCount()) {
-					setSelectionLength(getSelectionLength() + length);
-				}
-				else {
-					setSelectionLength(getNibbleCount() - getSelectionStart());
-				}
-			}
+			setSelectionLength(newPosition - getSelectionStart());
 		}
 		else {
-
-			if (getSelectionStart() + getSelectionLength() + length < 0) {
-				setSelectionStart(0);
-			}
-			else if (getSelectionStart() + getSelectionLength() + length < getNibbleCount()) {
-				setSelectionStart(getSelectionStart() + getSelectionLength() + length);
-			}
-			else {
-				setSelectionStart(getNibbleCount());
-			}
-
-			setSelectionLength(0);
+			m_selectionLength = 0;
+			setSelectionStart(newPosition);
 		}
 
 		scrollToCaret();
@@ -963,6 +943,43 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Converts a range of bytes like flipPosition() converts a single byte.
+	 *
+	 * @param first The position of the first byte.
+	 * @param last The position of the last byte.
+	 *
+	 * @return The lowest and the highest converted position. There are other
+	 * bytes between them if the range does not consist of complete columns.
+	 */
+	private long[] flipRange(final long first, final long last) {
+
+		long newFirst = Long.MAX_VALUE;
+		long newLast = 0;
+
+		// Bytes stay inside their column, so only the outer columns matter.
+		for (int i = 0; i < m_bytesPerColumn && first + i <= last; i++) {
+			newFirst = Math.min(newFirst, flipPosition(first + i));
+			newLast = Math.max(newLast, flipPosition(last - i));
+		}
+
+		return new long[] { newFirst, newLast };
+	}
+
+	/**
+	 * Returns the positions of the first and the last selected byte in the data.
+	 * Something must be selected.
+	 */
+	private long[] getSelectedRange() {
+
+		// Half a selected byte counts as a selected byte.
+		final long first = Math.min(m_selectionStart, getCurrentNibble()) / 2;
+		final long last = (Math.max(m_selectionStart, getCurrentNibble()) - 1) / 2;
+
+		// Only the hex view flips bytes.
+		return m_activeView == Views.HEX_VIEW ? flipRange(first, last) : new long[] { first, last };
+	}
+
+	/**
 	 * Returns the left coordinate of the ASCII view.
 	 *
 	 * @return The left coordinate of the ASCII view.
@@ -1435,7 +1452,7 @@ public final class JHexView extends JComponent {
 		final long firstVisible = getFirstVisibleByte();
 		final long lastVisible = firstVisible + getMaximumVisibleBytes();
 
-		return position >= 2L * firstVisible && position <= 2L * lastVisible;
+		return position >= 2L * firstVisible && position < 2L * lastVisible;
 	}
 
 	/**
@@ -1513,8 +1530,19 @@ public final class JHexView extends JComponent {
 			scrollToPosition(getSelectionStart());
 		}
 
+		notifySelectionChanged();
+	}
+
+	/**
+	 * Notifies the listeners about the current caret and selection.
+	 */
+	private void notifySelectionChanged() {
+
+		final long offset = getFirstSelectedOffset();
+		final long byteCount = getSelectedByteCount();
+
 		for (final IHexViewListener listener : m_listeners) {
-			listener.selectionChanged(getSelectionStart(), 1);
+			listener.selectionChanged(offset, byteCount);
 		}
 	}
 
@@ -1571,9 +1599,7 @@ public final class JHexView extends JComponent {
 	private void setSelectionStart(final long selectionStart) {
 		m_selectionStart = selectionStart;
 
-		for (final IHexViewListener listener : m_listeners) {
-			listener.selectionChanged(m_selectionStart, m_selectionLength);
-		}
+		notifySelectionChanged();
 	}
 
 	/**
@@ -1610,17 +1636,10 @@ public final class JHexView extends JComponent {
 			final long first = Math.min(m_selectionStart, getCurrentNibble()) / 2;
 			final long last = (Math.max(m_selectionStart, getCurrentNibble()) - 1) / 2;
 
-			long newFirst = Long.MAX_VALUE;
-			long newLast = 0;
+			final long[] flipped = flipRange(first, last);
 
-			// Bytes stay inside their column, so only the outer columns matter.
-			for (int i = 0; i < m_bytesPerColumn && first + i <= last; i++) {
-				newFirst = Math.min(newFirst, flipPosition(first + i));
-				newLast = Math.max(newLast, flipPosition(last - i));
-			}
-
-			if (newLast - newFirst == last - first) {
-				newStart = 2 * (m_selectionLength > 0 ? newFirst : newLast + 1);
+			if (flipped[1] - flipped[0] == last - first) {
+				newStart = 2 * (m_selectionLength > 0 ? flipped[0] : flipped[1] + 1);
 				newLength = 2 * (last - first + 1) * (m_selectionLength > 0 ? 1 : -1);
 			}
 		}
@@ -1788,6 +1807,22 @@ public final class JHexView extends JComponent {
 		// Avoid duplicates
 		if (!m_listeners.contains(listener)) {
 			m_listeners.add(listener);
+		}
+	}
+
+	/**
+	 * Clears the selection. The caret does not move.
+	 */
+	public void clearSelection() {
+
+		if (m_selectionLength != 0) {
+
+			m_selectionStart = getCurrentNibble();
+			m_selectionLength = 0;
+
+			notifySelectionChanged();
+
+			repaint();
 		}
 	}
 
@@ -1999,18 +2034,13 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
-	 * Returns the first selected offset.
+	 * Returns the offset of the first selected byte.
 	 *
-	 * @return The first selected offset.
+	 * @return The offset of the first selected byte or the offset of the caret
+	 * if nothing is selected.
 	 */
 	public long getFirstSelectedOffset() {
-
-		if (m_selectionLength >= 0) {
-			return m_baseAddress + m_selectionStart / 2;
-		}
-		else {
-			return m_baseAddress + (m_selectionStart + m_selectionLength) / 2;
-		}
+		return m_selectionLength == 0 ? getCurrentOffset() : m_baseAddress + getSelectedRange()[0];
 	}
 
 	/**
@@ -2088,31 +2118,80 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
-	 * Returns the offset after the last selected byte. If nothing is selected,
-	 * this is usually the offset of the caret.
+	 * Returns the number of selected bytes. A byte also counts if only one of
+	 * its two hex digits is selected.
 	 *
-	 * @return The offset after the last selected byte.
+	 * @return The number of selected bytes.
 	 */
-	public long getLastSelectedOffset() {
+	public long getSelectedByteCount() {
 
-		// In this method it is necessary to round up. This is because
-		// half a selected byte counts as a fully selected byte.
+		if (m_selectionLength == 0) {
+			return 0;
+		}
 
-		if (m_selectionLength >= 0) {
-			return m_baseAddress + (m_selectionStart + m_selectionLength + 1) / 2;
-		}
-		else {
-			return m_baseAddress + (m_selectionStart + 1) / 2;
-		}
+		final long first = Math.min(m_selectionStart, getCurrentNibble()) / 2;
+		final long last = (Math.max(m_selectionStart, getCurrentNibble()) - 1) / 2;
+
+		return last - first + 1;
 	}
 
 	/**
-	 * Returns the length of the selection in hex digits. One byte has two digits.
+	 * Returns a copy of the selected bytes in the order of their offsets.
 	 *
-	 * @return The number of selected digits. It is negative if the selection ends
-	 * before the position where it was started.
+	 * If the bytes are flipped, the user can select bytes in the hex view that
+	 * are not next to each other in the data. The bytes between them are not
+	 * returned.
+	 *
+	 * @return The selected bytes. The array is empty if nothing is selected.
+	 *
+	 * @throws IllegalStateException Thrown if the selection is too large for an array
+	 * or if the data is not available.
 	 */
-	public long getSelectionLength() {
+	public byte[] getSelectedBytes() {
+
+		if (m_dataProvider == null || m_selectionLength == 0) {
+			return new byte[0];
+		}
+
+		final long[] range = getSelectedRange();
+		final long size = range[1] - range[0] + 1;
+
+		if (size > Integer.MAX_VALUE - 8) {
+			throw new IllegalStateException("Error: The selection is too large");
+		}
+
+		final long offset = m_baseAddress + range[0];
+
+		if (!m_dataProvider.hasData(offset, (int) size)) {
+			throw new IllegalStateException("Error: The selected data is not available");
+		}
+
+		final byte[] data = m_dataProvider.getData(offset, (int) size);
+
+		final byte[] selected = new byte[(int) getSelectedByteCount()];
+
+		if (selected.length == size) {
+			System.arraycopy(data, 0, selected, 0, selected.length);
+			return selected;
+		}
+
+		int count = 0;
+
+		for (int i = 0; i < size; i++) {
+			// The ASCII view shows every byte at its real offset.
+			if (isSelectedOffset(offset + i, Views.ASCII_VIEW)) {
+				selected[count++] = data[i];
+			}
+		}
+
+		return selected;
+	}
+
+	/**
+	 * Returns the length of the selection in hex digits. It is negative if the
+	 * selection ends before the position where it was started.
+	 */
+	long getSelectionLength() {
 		return m_selectionLength;
 	}
 
@@ -2671,19 +2750,70 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
-	 * Selects data, starting where the current selection starts or at the caret
-	 * if nothing is selected. The caret moves to the end of the selection.
+	 * Selects bytes and scrolls to the first one if it is not visible. The caret
+	 * moves behind the last selected byte.
 	 *
-	 * @param selectionLength The number of hex digits to select. One byte has two
-	 * digits. The number is negative to select data before the caret.
+	 * If the bytes are flipped, the hex view can only select bytes that it shows
+	 * next to each other. For other bytes, the ASCII view becomes active.
+	 *
+	 * @param offset The offset of the first byte, including the base address.
+	 * @param byteCount The number of bytes. If it is 0, only the caret is moved.
+	 *
+	 * @throws IllegalStateException Thrown if there is no data provider.
+	 * @throws IllegalArgumentException Thrown if the bytes are not inside the data.
 	 */
-	public void setSelectionLength(final long selectionLength) {
+	public void setSelection(final long offset, final long byteCount) {
+
+		if (m_dataProvider == null) {
+			throw new IllegalStateException("Error: No data provider active");
+		}
+
+		final long first = offset - m_baseAddress;
+
+		if (first < 0 || first > m_dataProvider.getDataLength()) {
+			throw new IllegalArgumentException("Error: Invalid offset");
+		}
+
+		if (byteCount < 0 || byteCount > m_dataProvider.getDataLength() - first) {
+			throw new IllegalArgumentException("Error: Invalid number of bytes");
+		}
+
+		if (byteCount == 0) {
+			moveCaret(getCaretPosition(offset));
+			return;
+		}
+
+		long start = first;
+
+		if (m_activeView == Views.HEX_VIEW) {
+
+			final long[] flipped = flipRange(first, first + byteCount - 1);
+
+			if (flipped[1] - flipped[0] == byteCount - 1) {
+				start = flipped[0];
+			}
+			else {
+				m_activeView = Views.ASCII_VIEW;
+			}
+		}
+
+		m_selectionLength = 2 * byteCount;
+		setCurrentPosition(2 * start);
+
+		repaint();
+	}
+
+	/**
+	 * Changes the length of the selection.
+	 *
+	 * @param selectionLength The new length in hex digits. It is negative if the
+	 * selection ends before its start.
+	 */
+	void setSelectionLength(final long selectionLength) {
 
 		m_selectionLength = selectionLength;
 
-		for (final IHexViewListener listener : m_listeners) {
-			listener.selectionChanged(m_selectionStart, m_selectionLength);
-		}
+		notifySelectionChanged();
 
 		repaint();
 	}
@@ -3100,9 +3230,7 @@ public final class JHexView extends JComponent {
 
 					// m_selectionLength = 0 must be notified in case the click position is invalid.
 
-					for (final IHexViewListener listener : m_listeners) {
-						listener.selectionChanged(m_selectionStart, m_selectionLength);
-					}
+					notifySelectionChanged();
 
 					repaint();
 				}

@@ -170,11 +170,17 @@ hexView.setMenuCreator(offset -> {
 	return menu;
 });
 
-hexView.addHexListener((start, length) ->
-	System.out.printf("Selected %X to %X%n", hexView.getFirstSelectedOffset(), hexView.getLastSelectedOffset()));
+hexView.addHexListener((offset, byteCount) ->
+	System.out.printf("Selected %d bytes at %X%n", byteCount, offset));
 ```
 
-The `start` and `length` passed to the listener, like `getSelectionLength()` and `setSelectionLength()`, count hex digits, so one byte is 2.
+Offsets include the base address, and selections are counted in bytes:
+
+```java
+hexView.setSelection(0x400010, 4);
+final byte[] selected = hexView.getSelectedBytes();
+hexView.clearSelection();
+```
 
 Call `hexView.dispose()` when you no longer need the view.
 

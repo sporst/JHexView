@@ -172,11 +172,10 @@ class JHexViewTest {
 	void selectionOffsetsIncludeTheBaseAddress() throws Exception {
 		open(new Provider(0x1000, new byte[64]), 0x1000, 300);
 		onEdt(() -> {
-			view.setCurrentOffset(0x1002);
-			view.setSelectionLength(4);
+			view.setSelection(0x1002, 2);
 		});
 		assertEquals(0x1002, view.getFirstSelectedOffset());
-		assertEquals(0x1004, view.getLastSelectedOffset());
+		assertEquals(2, view.getSelectedByteCount());
 	}
 
 	@Test
@@ -719,7 +718,7 @@ class JHexViewTest {
 
 	private void assertSelection(final long first, final long last, final long length) {
 		assertEquals(first, view.getFirstSelectedOffset());
-		assertEquals(last, view.getLastSelectedOffset());
+		assertEquals(last - first, view.getSelectedByteCount());
 		assertEquals(length, view.getSelectionLength());
 	}
 
@@ -749,7 +748,7 @@ class JHexViewTest {
 		press("TAB");
 		assertSelection(0x1002, 0x1004, 4);
 		press("TAB");
-		assertSelection(0x1000, 0x1002, 4);
+		assertSelection(0x1002, 0x1004, 4);
 
 		// The direction of the selection is kept.
 		select(4, -4);
@@ -1010,7 +1009,7 @@ class JHexViewTest {
 		size[0] = 20;
 		onEdt(() -> listener[0].dataChanged());
 		assertSelection(10, 20, 20);
-		assertEquals(Arrays.asList(20L), notified);
+		assertEquals(Arrays.asList(10L), notified);
 
 		size[0] = 5;
 		onEdt(() -> listener[0].dataChanged());
@@ -1416,5 +1415,121 @@ class JHexViewTest {
 		assertTrue(isRedrawnAfterChanging(provider));
 		onEdt(view::dispose);
 		assertFalse(isRedrawnAfterChanging(provider));
+	}
+
+	/** Bytes whose values are their positions. */
+	private static byte[] numbers(final int count) {
+		final byte[] bytes = new byte[count];
+		for (int i = 0; i < count; i++) {
+			bytes[i] = (byte) i;
+		}
+		return bytes;
+	}
+
+	@Test
+	void selectionsAreCountedInBytes() throws Exception {
+		open(new Provider(0x1000, numbers(100)), 0x1000, 300);
+		final List<String> events = new ArrayList<String>();
+		onEdt(() -> view.addHexListener((offset, byteCount) -> events.add(Long.toHexString(offset) + "+" + byteCount)));
+
+		onEdt(() -> view.setSelection(0x1003, 2));
+		assertEquals(0x1003, view.getFirstSelectedOffset());
+		assertEquals(2, view.getSelectedByteCount());
+		assertArrayEquals(new byte[] { 3, 4 }, view.getSelectedBytes());
+		assertEquals(0x1005, view.getCurrentOffset());
+
+		onEdt(view::clearSelection);
+		assertArrayEquals(new byte[0], view.getSelectedBytes());
+		assertEquals(0x1005, view.getCurrentOffset());
+		onEdt(view::clearSelection); // Nothing changes.
+
+		press("RIGHT"); // The second digit of the byte.
+		press("DOWN");
+		assertEquals(Arrays.asList("1003+2", "1005+0", "1005+0", "1015+0"), events);
+
+		// Half a byte counts as a byte. The direction does not matter.
+		select(5, 2);
+		assertArrayEquals(new byte[] { 2, 3 }, view.getSelectedBytes());
+		select(7, -2);
+		assertArrayEquals(new byte[] { 2, 3 }, view.getSelectedBytes());
+		assertEquals(0x1002, view.getFirstSelectedOffset());
+
+		onEdt(() -> view.setSelection(0x1000, 100));
+		assertArrayEquals(numbers(100), view.getSelectedBytes());
+	}
+
+	@Test
+	void invalidSelectionsAreRejected() throws Exception {
+		open(new Provider(0x1000, new byte[8]), 0x1000, 300);
+		onEdt(() -> {
+			view.setSelection(0x1002, 3);
+			assertThrows(IllegalArgumentException.class, () -> view.setSelection(0xFFF, 1));
+			assertThrows(IllegalArgumentException.class, () -> view.setSelection(0x1009, 0));
+			assertThrows(IllegalArgumentException.class, () -> view.setSelection(0x1006, 3));
+			assertThrows(IllegalArgumentException.class, () -> view.setSelection(0x1006, Long.MAX_VALUE));
+			assertThrows(IllegalArgumentException.class, () -> view.setSelection(0x1006, -1));
+		});
+		assertSelection(0x1002, 0x1005, 6);
+		onEdt(() -> {
+			view.setData(null);
+			assertThrows(IllegalStateException.class, () -> view.setSelection(0x1000, 0));
+		});
+		assertArrayEquals(new byte[0], view.getSelectedBytes());
+	}
+
+	@Test
+	void selectionsUseRealOffsetsIfBytesAreFlipped() throws Exception {
+		open(new Provider(0x1000, numbers(10)), 0x1000, 300);
+		onEdt(() -> {
+			view.setBytesPerColumn(4);
+			view.setFlipBytes(true);
+		});
+
+		// All selections are possible, also with the incomplete last column.
+		for (int tabs = 0; tabs < 2; tabs++) {
+			for (int first = 0; first < 10; first++) {
+				for (int count = 1; first + count <= 10; count++) {
+					final int from = first;
+					final int size = count;
+					onEdt(() -> view.setSelection(0x1000 + from, size));
+					assertEquals(0x1000 + from, view.getFirstSelectedOffset());
+					assertEquals(size, view.getSelectedByteCount());
+					assertArrayEquals(Arrays.copyOfRange(numbers(10), from, from + size), view.getSelectedBytes());
+				}
+			}
+			press("TAB");
+		}
+	}
+
+	@Test
+	void bytesThatAreNotNextToEachOtherCanBeSelectedIfBytesAreFlipped() throws Exception {
+		open(new Provider(0x1000, numbers(8)), 0x1000, 300);
+		onEdt(() -> {
+			view.setBytesPerColumn(4);
+			view.setFlipBytes(true);
+		});
+		// The hex view shows 3 2 1 0 7 6 5 4.
+		select(4, 8);
+		assertEquals(0x1000, view.getFirstSelectedOffset());
+		assertEquals(4, view.getSelectedByteCount());
+		assertArrayEquals(new byte[] { 0, 1, 6, 7 }, view.getSelectedBytes());
+	}
+
+	@Test
+	void selectingScrollsToTheFirstByte() throws Exception {
+		open(new Provider(5000000000L), 0, 150);
+		onEdt(() -> view.setSelection(4000000000L, 3000));
+		final long first = view.getFirstVisibleOffset();
+		assertTrue(first <= 4000000000L && 4000000000L < first + view.getVisibleBytes(), "first visible: " + first);
+		assertEquals(3000, view.getSelectedBytes().length);
+
+		// The row right below the visible ones.
+		final long next = first + view.getVisibleBytes();
+		onEdt(() -> view.setSelection(next, 1));
+		assertEquals(next, view.getFirstVisibleOffset());
+
+		onEdt(() -> view.setSelection(0, 5000000000L));
+		assertEquals(5000000000L, view.getSelectedByteCount());
+		assertThrows(IllegalStateException.class, view::getSelectedBytes);
 	}
 }

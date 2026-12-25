@@ -6,13 +6,11 @@ package tv.porst.jhexview;
 public interface IHexViewListener {
 
 	/**
-	 * Called after the caret or the selection changed. Both values are counted in
-	 * hex digits. One byte has two digits.
+	 * Called after the caret or the selection changed.
 	 *
-	 * @param start The position where the selection starts, relative to the start of the data.
-	 * @param length The length of the selection. It is negative if the selection
-	 * ends before its start. It can be 1 if only the caret was moved.
+	 * @param offset The offset of the first selected byte or the offset of the
+	 * caret if nothing is selected.
+	 * @param byteCount The number of selected bytes.
 	 */
-	void selectionChanged(long start, long length);
-
+	void selectionChanged(long offset, long byteCount);
 }
