@@ -163,6 +163,6 @@ Bug reports and pull requests are welcome on [GitHub](https://github.com/sporst/
 
 ## License
 
-JHexView is licensed under the [GNU General Public License 2.0](gpl.txt).
+JHexView is licensed under the [GNU General Public License 2.0](LICENSE).
 
 Created by [Sebastian Porst](https://github.com/sporst).
