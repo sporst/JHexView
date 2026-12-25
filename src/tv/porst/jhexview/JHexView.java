@@ -26,6 +26,8 @@ import java.awt.event.MouseMotionListener;
 import java.awt.event.MouseWheelEvent;
 import java.awt.event.MouseWheelListener;
 import java.awt.image.BufferedImage;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -365,6 +367,16 @@ public final class JHexView extends JComponent {
 	 */
 	private final TabAction m_tabAction = new TabAction();
 
+	/**
+	 * Action that's executed when the user presses the delete key.
+	 */
+	private final DeleteAction m_deleteAction = new DeleteAction(false);
+
+	/**
+	 * Action that's executed when the user presses the backspace key.
+	 */
+	private final DeleteAction m_backspaceAction = new DeleteAction(true);
+
 	private long m_lastHighlightedNibble;
 
 	/**
@@ -387,6 +399,11 @@ public final class JHexView extends JComponent {
 	 * Determines whether the bytes inside a column are flipped or not.
 	 */
 	private boolean m_flipBytes = false;
+
+	/**
+	 * Determines whether typed bytes are inserted instead of overwriting the data.
+	 */
+	private boolean m_insertMode = false;
 
 	/**
 	 * Creates a new hex viewer.
@@ -1480,6 +1497,12 @@ public final class JHexView extends JComponent {
 		inputMap.put(KeyStroke.getKeyStroke("TAB"), "TAB");
 		actionMap.put("TAB", m_tabAction);
 
+		inputMap.put(KeyStroke.getKeyStroke("DELETE"), "DELETE");
+		actionMap.put("DELETE", m_deleteAction);
+
+		inputMap.put(KeyStroke.getKeyStroke("BACK_SPACE"), "BACK_SPACE");
+		actionMap.put("BACK_SPACE", m_backspaceAction);
+
 	}
 
 	/**
@@ -1509,6 +1532,104 @@ public final class JHexView extends JComponent {
 		m_horizontalScrollbar.addAdjustmentListener(m_listener);
 
 		add(m_horizontalScrollbar, BorderLayout.SOUTH);
+	}
+
+	/**
+	 * Determines whether the user can insert and delete bytes at the moment.
+	 *
+	 * @return True, if bytes can be inserted and deleted. False, otherwise.
+	 */
+	private boolean canResizeData() {
+		return m_insertMode && isEnabled() && m_status == DefinitionStatus.DEFINED && m_dataProvider != null
+				&& m_dataProvider.isEditable() && m_dataProvider.isResizable();
+	}
+
+	/**
+	 * Checks whether a byte can be changed. If it is missing, it is shown so
+	 * that the missing data is requested.
+	 *
+	 * @param position The position of the byte. It can be behind the last byte.
+	 *
+	 * @return True, if the byte can be changed. False, otherwise.
+	 */
+	private boolean checkEditPosition(final long position) {
+
+		final long lastPosition = m_dataProvider.getDataLength() - 1;
+
+		if (lastPosition == -1 || m_dataProvider.hasData(Math.min(position, lastPosition), 1)) {
+			return true;
+		}
+
+		moveCaret(getCaretPosition(m_baseAddress + position));
+
+		return false;
+	}
+
+	/**
+	 * Deletes the selected bytes and clears the selection. If bytes are flipped,
+	 * they are not always next to each other in the data.
+	 */
+	private void deleteSelection() {
+
+		if (m_selectionLength == 0) {
+			return;
+		}
+
+		final long[] range = getSelectedRange();
+
+		// Start and end of every block of selected bytes, the last block first.
+		final Deque<long[]> blocks = new ArrayDeque<long[]>();
+
+		if (range[1] - range[0] + 1 == getSelectedByteCount()) {
+			blocks.push(range);
+		}
+		else {
+			for (long i = range[0]; i <= range[1]; i++) {
+
+				if (i > range[0] + m_bytesPerColumn && i < range[1] - m_bytesPerColumn) {
+					// Only the outer columns can have bytes that are not selected.
+					i = range[1] - m_bytesPerColumn;
+					blocks.peek()[1] = i;
+				}
+				else if (isSelectedOffset(m_baseAddress + i, Views.ASCII_VIEW)) {
+
+					if (!blocks.isEmpty() && blocks.peek()[1] == i - 1) {
+						blocks.peek()[1] = i;
+					}
+					else {
+						blocks.push(new long[] { i, i });
+					}
+				}
+			}
+		}
+
+		// The listeners are notified after the edit.
+		m_selectionStart = Math.min(m_selectionStart, getCurrentNibble()) / 2 * 2;
+		m_selectionLength = 0;
+
+		for (final long[] block : blocks) {
+			m_dataProvider.deleteData(block[0], block[1] - block[0] + 1);
+		}
+	}
+
+	/**
+	 * Moves the caret after bytes were inserted or deleted.
+	 *
+	 * @param position The position of the byte in the data.
+	 * @param digit 0 for the first digit of the byte, 1 for the second digit.
+	 */
+	private void finishResizing(final long position, final int digit) {
+
+		// Not all data providers report changes that were made by the view.
+		setScrollBarMaximum();
+
+		m_selectionLength = 0;
+		setSelectionStart(getCaretPosition(m_baseAddress + position) + digit);
+		scrollToCaret();
+
+		m_caret.setVisible(true);
+
+		repaint();
 	}
 
 	/**
@@ -2099,6 +2220,15 @@ public final class JHexView extends JComponent {
 	 */
 	public boolean isCaretAtSecondDigit() {
 		return m_activeView == Views.HEX_VIEW && getCurrentNibble() % 2 != 0;
+	}
+
+	/**
+	 * Determines whether typed bytes are inserted.
+	 *
+	 * @return True, if the insert mode is on. False, if typed bytes overwrite the data.
+	 */
+	public boolean isInsertMode() {
+		return m_insertMode;
 	}
 
 	/**
@@ -2952,6 +3082,20 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Sets whether typed bytes are inserted instead of overwriting the data. The
+	 * insert mode also turns on the Delete and Backspace keys. By default, it is off.
+	 *
+	 * It has no effect if the data provider does not support it, see
+	 * {@link IDataProvider#isResizable()}. Colored ranges keep their offsets if
+	 * bytes are inserted or deleted.
+	 *
+	 * @param insert True, to insert typed bytes. False, to overwrite the data.
+	 */
+	public void setInsertMode(final boolean insert) {
+		m_insertMode = insert;
+	}
+
+	/**
 	 * Sets the menu creator of the hex view control.
 	 *
 	 * @param creator The new menu creator. If this parameter is null, no context menu is shown in the component.
@@ -3114,6 +3258,57 @@ public final class JHexView extends JComponent {
 		repaint();
 	}
 
+	private class DeleteAction extends AbstractAction {
+
+		private static final long serialVersionUID = 4410365264935417212L;
+
+		/**
+		 * True, to delete the byte before the caret.
+		 */
+		private final boolean m_backwards;
+
+		private DeleteAction(final boolean backwards) {
+			m_backwards = backwards;
+		}
+
+		public void actionPerformed(final ActionEvent arg0) {
+
+			if (!canResizeData()) {
+				return;
+			}
+
+			long position = getFirstSelectedOffset() - m_baseAddress;
+
+			if (m_selectionLength != 0) {
+
+				if (checkEditPosition(position)) {
+					deleteSelection();
+					finishResizing(position, 0);
+				}
+
+				return;
+			}
+
+			// Behind the first digit, backspace deletes the byte that is being typed.
+			if (m_backwards && !isCaretAtSecondDigit()) {
+				position--;
+			}
+
+			if (position >= 0 && position < m_dataProvider.getDataLength() && checkEditPosition(position)) {
+				m_dataProvider.deleteData(position, 1);
+				finishResizing(position, 0);
+			}
+		}
+
+		/**
+		 * Leaves the key to the program if nothing can be deleted.
+		 */
+		@Override
+		public boolean isEnabled() {
+			return canResizeData();
+		}
+	}
+
 	private class DownAction extends AbstractAction {
 
 		private static final long serialVersionUID = -6501310447863685486L;
@@ -3184,6 +3379,19 @@ public final class JHexView extends JComponent {
 				return;
 			}
 
+			if (canResizeData()) {
+
+				final long position = getFirstSelectedOffset() - m_baseAddress;
+
+				if (checkEditPosition(position)) {
+					deleteSelection();
+					m_dataProvider.insertData(position, new byte[] { (byte) arg0.getKeyChar() });
+					finishResizing(position + 1, 0);
+				}
+
+				return;
+			}
+
 			// In the ASCII view only whole bytes can be edited.
 			final long pos = getFirstSelectedNibble() / 2 * 2;
 
@@ -3210,17 +3418,51 @@ public final class JHexView extends JComponent {
 			scrollToCaret();
 		}
 
-		private void keyPressedInHexView(final KeyEvent key) {
+		/**
+		 * The first digit inserts a new byte, the second digit completes it. If
+		 * bytes are flipped, new bytes are still added in the order of the data.
+		 */
+		private void insertDigit(final int value) {
 
-			final long pos = getFirstSelectedNibble();
+			final long position = getFirstSelectedOffset() - m_baseAddress;
 
-			if (pos >= getNibbleCount()) {
+			if (!checkEditPosition(position)) {
 				return;
 			}
+
+			if (getSelectionLength() == 0 && isCaretAtSecondDigit()) {
+
+				final byte[] data = m_dataProvider.getData(position, 1);
+
+				data[0] = (byte) (data[0] & 0xF0 | value);
+
+				m_dataProvider.setData(position, data);
+
+				finishResizing(position + 1, 0);
+			}
+			else {
+				deleteSelection();
+				m_dataProvider.insertData(position, new byte[] { (byte) (value << 4) });
+				finishResizing(position, 1);
+			}
+		}
+
+		private void keyPressedInHexView(final KeyEvent key) {
 
 			final int value = Character.digit(key.getKeyChar(), 16);
 
 			if (value == -1) {
+				return;
+			}
+
+			if (canResizeData()) {
+				insertDigit(value);
+				return;
+			}
+
+			final long pos = getFirstSelectedNibble();
+
+			if (pos >= getNibbleCount()) {
 				return;
 			}
 

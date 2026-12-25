@@ -65,6 +65,30 @@ class JHexViewStressTest {
 			return true;
 		}
 
+		@Override
+		public boolean isResizable() {
+			return true;
+		}
+
+		@Override
+		public void insertData(final long offset, final byte[] data) {
+			assertTrue(offset >= 0 && offset <= bytes.length, "insert at " + offset);
+			final byte[] old = bytes;
+			bytes = Arrays.copyOf(old, old.length + data.length);
+			System.arraycopy(data, 0, bytes, (int) offset, data.length);
+			System.arraycopy(old, (int) offset, bytes, (int) offset + data.length, (int) (old.length - offset));
+			notifyDataChanged();
+		}
+
+		@Override
+		public void deleteData(final long offset, final long count) {
+			assertTrue(offset >= 0 && count > 0 && offset + count <= bytes.length, "delete " + offset + "+" + count);
+			final byte[] old = bytes;
+			bytes = Arrays.copyOf(old, (int) (old.length - count));
+			System.arraycopy(old, (int) (offset + count), bytes, (int) offset, (int) (old.length - offset - count));
+			notifyDataChanged();
+		}
+
 		void resize(final int length) {
 			bytes = Arrays.copyOf(bytes, length);
 			notifyDataChanged();
@@ -100,12 +124,34 @@ class JHexViewStressTest {
 		final char c = random.nextBoolean() ? "0123456789abcdefABCDEF".charAt(random.nextInt(22))
 				: (char) (32 + random.nextInt(220));
 		final byte[] before = provider == null ? new byte[0] : provider.bytes.clone();
+		final long selected = view.getSelectedByteCount();
 		view.getKeyListeners()[0].keyPressed(new KeyEvent(view, KeyEvent.KEY_PRESSED, 0, 0, 0, c));
+		if (provider != null && provider.bytes.length != before.length) {
+			assertTrue(view.isInsertMode());
+			assertEquals(before.length - selected + 1, provider.bytes.length);
+			assertEquals(0, view.getSelectedByteCount());
+			return;
+		}
+		if (view.isInsertMode() && selected > 0) {
+			return; // One selected byte was replaced.
+		}
 		int changed = 0;
 		for (int i = 0; i < before.length; i++) {
 			changed += before[i] == provider.bytes[i] ? 0 : 1;
 		}
 		assertTrue(changed <= 1, "changed bytes: " + changed);
+	}
+
+	private void delete() {
+		final int length = provider == null ? 0 : provider.bytes.length;
+		final long selected = view.getSelectedByteCount();
+		final String key = random.nextBoolean() ? "DELETE" : "BACK_SPACE";
+		view.getActionMap().get(key).actionPerformed(new ActionEvent(view, 0, key));
+		if (provider != null && provider.bytes.length != length) {
+			assertTrue(view.isInsertMode());
+			assertEquals(length - Math.max(1, selected), provider.bytes.length);
+			assertEquals(0, view.getSelectedByteCount());
+		}
 	}
 
 	private void select() {
@@ -184,6 +230,10 @@ class JHexViewStressTest {
 		case 16:
 			type();
 			break;
+		case 17:
+			view.setInsertMode(random.nextBoolean());
+			delete();
+			break;
 		default:
 			final String key = KEYS[random.nextInt(KEYS.length)];
 			view.getActionMap().get(key).actionPerformed(
@@ -222,7 +272,7 @@ class JHexViewStressTest {
 			notified[1] = byteCount;
 		});
 		for (int i = 0; i < ACTIONS; i++) {
-			final int action = random.nextInt(20);
+			final int action = random.nextInt(21);
 			try {
 				act(action);
 				check();

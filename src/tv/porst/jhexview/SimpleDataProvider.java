@@ -5,7 +5,8 @@ import java.util.Arrays;
 /**
  * Data provider that provides data to the hex view component from a
  * static array. Use this data provider if you already have all the data
- * in memory and do not have to reload memory from an external source.
+ * in memory and do not have to reload memory from an external source. Bytes
+ * can be overwritten, but not inserted or deleted.
  */
 public final class SimpleDataProvider extends AbstractDataProvider {
 

@@ -22,6 +22,18 @@ public interface IDataProvider {
 	}
 
 	/**
+	 * Deletes a part of the data. The data after it moves forward.
+	 *
+	 * @param offset The offset of the first byte to delete.
+	 * @param count The number of bytes to delete.
+	 *
+	 * @throws UnsupportedOperationException Thrown by default because the size of the data can't be changed.
+	 */
+	default void deleteData(final long offset, final long count) {
+		throw new UnsupportedOperationException("Error: The size of the data can't be changed");
+	}
+
+	/**
 	 * Returns a part of the data.
 	 *
 	 * @param offset The offset of the first byte.
@@ -52,11 +64,36 @@ public interface IDataProvider {
 	}
 
 	/**
+	 * Inserts bytes. The data at the offset and after it moves back.
+	 *
+	 * @param offset The offset of the first new byte. It is the size of the data
+	 * to add bytes at the end.
+	 * @param data The new bytes.
+	 *
+	 * @throws UnsupportedOperationException Thrown by default because the size of the data can't be changed.
+	 */
+	default void insertData(final long offset, final byte[] data) {
+		throw new UnsupportedOperationException("Error: The size of the data can't be changed");
+	}
+
+	/**
 	 * Determines whether the user can edit the data. By default, this is not possible.
 	 *
 	 * @return True, if {@link #setData(long, byte[])} can be used. False, otherwise.
 	 */
 	default boolean isEditable() {
+		return false;
+	}
+
+	/**
+	 * Determines whether the user can insert and delete bytes if the data can be
+	 * edited and the insert mode of the hex view is on. By default, this is not
+	 * possible.
+	 *
+	 * @return True, if {@link #insertData(long, byte[])} and
+	 * {@link #deleteData(long, long)} can be used. False, otherwise.
+	 */
+	default boolean isResizable() {
 		return false;
 	}
 

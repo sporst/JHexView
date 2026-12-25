@@ -137,6 +137,7 @@ public final class FileDataProvider implements IDataProvider {
 
 - **Data that changes:** extend `AbstractDataProvider` and call `notifyDataChanged()` after every change.
 - **Editing:** return `true` from `isEditable()` and implement `setData()`.
+- **Inserting and deleting:** also return `true` from `isResizable()`, implement `insertData()` and `deleteData()`, and call `hexView.setInsertMode(true)`. `SimpleDataProvider` does not support this because the size of an array is fixed.
 - **Loading on demand:** return `false` from `hasData()` while data is missing. The view asks again every second for as long as `keepTrying()` returns `true`.
 
 ### Coloring
@@ -194,6 +195,7 @@ Call `hexView.dispose()` when you no longer need the view.
 | Tab | Switch between the hex and ASCII views |
 | 0–9, A–F | Edit the data in the hex view |
 | Any Latin-1 character | Edit the data in the ASCII view |
+| Delete, Backspace | Delete the selection or a single byte in insert mode |
 
 ## Development
 

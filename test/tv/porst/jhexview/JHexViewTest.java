@@ -2257,4 +2257,321 @@ class JHexViewTest {
 		onEdt(view::clearData);
 		assertEquals("0 hex", caret());
 	}
+
+	/** Data that can grow and shrink. It does not report changes made by the view. */
+	private static class ResizableProvider implements IDataProvider {
+		byte[] bytes;
+		final List<String> calls = new ArrayList<String>();
+
+		ResizableProvider(final int... values) {
+			bytes = new byte[values.length];
+			for (int i = 0; i < values.length; i++) {
+				bytes[i] = (byte) values[i];
+			}
+		}
+
+		@Override
+		public void deleteData(final long offset, final long count) {
+			calls.add("delete " + offset + "+" + count);
+			final byte[] old = bytes;
+			bytes = Arrays.copyOf(old, (int) (old.length - count));
+			System.arraycopy(old, (int) (offset + count), bytes, (int) offset, (int) (old.length - offset - count));
+		}
+
+		@Override
+		public byte[] getData(final long offset, final int length) {
+			return Arrays.copyOfRange(bytes, (int) offset, (int) offset + length);
+		}
+
+		@Override
+		public long getDataLength() {
+			return bytes.length;
+		}
+
+		@Override
+		public void insertData(final long offset, final byte[] data) {
+			calls.add("insert " + offset + "+" + data.length);
+			final byte[] old = bytes;
+			bytes = Arrays.copyOf(old, old.length + data.length);
+			System.arraycopy(data, 0, bytes, (int) offset, data.length);
+			System.arraycopy(old, (int) offset, bytes, (int) offset + data.length, (int) (old.length - offset));
+		}
+
+		@Override
+		public boolean isEditable() {
+			return true;
+		}
+
+		@Override
+		public boolean isResizable() {
+			return true;
+		}
+
+		@Override
+		public void setData(final long offset, final byte[] data) {
+			System.arraycopy(data, 0, bytes, (int) offset, data.length);
+		}
+	}
+
+	private void typeAll(final String text) throws Exception {
+		for (final char c : text.toCharArray()) {
+			type(c);
+		}
+	}
+
+	private static void assertBytes(final ResizableProvider provider, final int... values) {
+		assertArrayEquals(new ResizableProvider(values).bytes, provider.bytes, Arrays.toString(provider.bytes));
+	}
+
+	@Test
+	void bytesCanBeInsertedInTheHexView() throws Exception {
+		final ResizableProvider provider = new ResizableProvider(1, 2);
+		open(provider, 0x1000, 300);
+		onEdt(() -> {
+			view.setInsertMode(true);
+			view.setCurrentOffset(0x1001);
+		});
+		type('A');
+		assertBytes(provider, 1, 0xA0, 2);
+		assertEquals("4097 hex second", caret());
+		typeAll("Bcd");
+		assertBytes(provider, 1, 0xAB, 0xCD, 2);
+		assertEquals("4099 hex", caret());
+
+		// At the end
+		onEdt(() -> view.setCurrentOffset(0x1004));
+		typeAll("123");
+		assertBytes(provider, 1, 0xAB, 0xCD, 2, 0x12, 0x30);
+		assertEquals("4101 hex second", caret());
+
+		// Other keys change nothing.
+		typeAll("g ");
+		assertEquals(6, provider.bytes.length);
+	}
+
+	@Test
+	void bytesCanBeInsertedInTheAsciiView() throws Exception {
+		final ResizableProvider provider = new ResizableProvider('a', 'd');
+		open(provider, 0x1000, 300);
+		press("TAB");
+		onEdt(() -> {
+			view.setInsertMode(true);
+			view.setCurrentOffset(0x1001);
+		});
+		typeAll("bc");
+		assertBytes(provider, 'a', 'b', 'c', 'd');
+		assertEquals("4099 ascii", caret());
+		onEdt(() -> view.setCurrentOffset(0x1004));
+		type('e');
+		assertBytes(provider, 'a', 'b', 'c', 'd', 'e');
+		assertEquals("4101 ascii", caret());
+	}
+
+	@Test
+	void emptyDataCanBeFilledAndEmptiedAgain() throws Exception {
+		final ResizableProvider provider = new ResizableProvider();
+		open(provider, 0, 150);
+		onEdt(() -> view.setInsertMode(true));
+		for (int i = 0; i < 16 * 20; i++) {
+			typeAll("5A");
+		}
+		assertEquals(16 * 20, provider.bytes.length);
+		assertEquals(16 * 20, view.getCurrentOffset());
+		assertTrue(view.getFirstVisibleOffset() > 0); // The new rows can be scrolled.
+		paint();
+		for (int i = 0; i < 16 * 20 + 1; i++) {
+			press("BACK_SPACE");
+		}
+		assertEquals(0, provider.bytes.length);
+		assertEquals("0 hex", caret());
+		assertEquals(0, view.getFirstVisibleOffset());
+		press("DELETE");
+		paint();
+	}
+
+	@Test
+	void singleBytesCanBeDeleted() throws Exception {
+		final ResizableProvider provider = new ResizableProvider(1, 2, 3, 4, 5);
+		open(provider, 0, 300);
+		onEdt(() -> {
+			view.setInsertMode(true);
+			view.setCurrentOffset(2);
+		});
+		press("DELETE");
+		assertBytes(provider, 1, 2, 4, 5);
+		assertEquals("2 hex", caret());
+		press("BACK_SPACE");
+		assertBytes(provider, 1, 4, 5);
+		assertEquals("1 hex", caret());
+
+		// Backspace removes the byte that is being typed.
+		type('9');
+		press("BACK_SPACE");
+		assertBytes(provider, 1, 4, 5);
+		assertEquals("1 hex", caret());
+
+		press("BACK_SPACE");
+		press("BACK_SPACE"); // Nothing is before the first byte.
+		assertBytes(provider, 4, 5);
+		onEdt(() -> view.setCurrentOffset(2));
+		press("DELETE"); // Nothing is behind the last byte.
+		assertBytes(provider, 4, 5);
+	}
+
+	@Test
+	void typingAndDeletingReplaceTheSelection() throws Exception {
+		final ResizableProvider provider = new ResizableProvider(1, 2, 3, 4, 5, 6, 7);
+		open(provider, 0, 300);
+		onEdt(() -> {
+			view.setInsertMode(true);
+			view.setSelection(1, 3);
+		});
+		final List<String> events = new ArrayList<String>();
+		onEdt(() -> view.addHexListener((offset, byteCount) -> events.add(caret() + " +" + byteCount)));
+		type('A');
+		assertBytes(provider, 1, 0xA0, 5, 6, 7);
+		assertEquals(Arrays.asList("delete 1+3", "insert 1+1"), provider.calls);
+		assertEquals(Arrays.asList("1 hex second +0"), events);
+
+		for (final String key : new String[] { "DELETE", "BACK_SPACE" }) {
+			onEdt(() -> view.setSelection(1, 2));
+			press(key);
+			assertEquals("1 hex", caret());
+		}
+		assertBytes(provider, 1);
+
+		press("TAB");
+		onEdt(() -> view.setSelection(0, 1));
+		typeAll("xy");
+		assertBytes(provider, 'x', 'y');
+	}
+
+	@Test
+	void flippedBytesAreInsertedInTheOrderOfTheData() throws Exception {
+		final ResizableProvider provider = new ResizableProvider(1, 2, 3, 4, 5, 6);
+		open(provider, 0, 300);
+		onEdt(() -> {
+			view.setBytesPerColumn(4);
+			view.setFlipBytes(true);
+			view.setInsertMode(true);
+			view.setCurrentOffset(1);
+		});
+		typeAll("AABBCC");
+		assertBytes(provider, 1, 0xAA, 0xBB, 0xCC, 2, 3, 4, 5, 6);
+		assertEquals("4 hex", caret());
+		press("BACK_SPACE");
+		assertBytes(provider, 1, 0xAA, 0xBB, 2, 3, 4, 5, 6);
+		assertEquals("3 hex", caret());
+		press("DELETE");
+		assertBytes(provider, 1, 0xAA, 0xBB, 3, 4, 5, 6);
+	}
+
+	@Test
+	void flippedSelectionsAreDeletedExactly() throws Exception {
+		for (int first = 0; first < 23; first++) {
+			for (int last = first; last < 23; last++) {
+				final ResizableProvider provider = new ResizableProvider();
+				provider.bytes = numbers(23);
+				final int start = 2 * first;
+				final int length = 2 * (last - first + 1);
+				open(null, 0, 300);
+				final byte[][] selected = new byte[1][];
+				onEdt(() -> {
+					view.setData(provider);
+					view.setBytesPerColumn(4);
+					view.setBytesPerRow(10);
+					view.setFlipBytes(true);
+					view.setInsertMode(true);
+				});
+				onEdt(() -> view.setCurrentOffset(0)); // The last digit in the first column
+				for (int i = 0; i < 6; i++) {
+					press("LEFT");
+				}
+				for (int i = 0; i < start; i++) {
+					press("RIGHT");
+				}
+				onEdt(() -> {
+					view.setSelectionLength(length);
+					selected[0] = view.getSelectedBytes();
+				});
+				assertEquals(length / 2, selected[0].length);
+				press("DELETE");
+				final Set<Byte> rest = new HashSet<Byte>();
+				for (final byte value : provider.bytes) {
+					rest.add(value);
+				}
+				assertEquals(23 - selected[0].length, rest.size());
+				for (final byte value : selected[0]) {
+					assertFalse(rest.contains(value));
+				}
+				assertTrue(provider.calls.size() <= 3, provider.calls.toString());
+				onEdt(view::dispose);
+			}
+		}
+	}
+
+	@Test
+	void nothingIsInsertedUnlessTheProgramAndTheProviderSupportIt() throws Exception {
+		// The insert mode is off.
+		final ResizableProvider provider = new ResizableProvider(1, 2);
+		open(provider, 0, 300);
+		assertFalse(view.isInsertMode());
+		typeAll("AB");
+		press("DELETE");
+		press("BACK_SPACE");
+		assertBytes(provider, 0xAB, 2);
+		assertFalse(view.getActionMap().get("DELETE").isEnabled()); // The program can use the key.
+		onEdt(() -> view.setInsertMode(true));
+		assertTrue(view.isInsertMode());
+		assertTrue(view.getActionMap().get("DELETE").isEnabled());
+
+		// The data is undefined or the view is disabled.
+		onEdt(() -> view.setDefinitionStatus(DefinitionStatus.UNDEFINED));
+		type('1');
+		press("DELETE");
+		onEdt(() -> {
+			view.setDefinitionStatus(DefinitionStatus.DEFINED);
+			view.setEnabled(false);
+		});
+		type('1');
+		press("DELETE");
+		assertBytes(provider, 0xAB, 2);
+
+		// The provider can only overwrite.
+		final byte[] bytes = { 1, 2 };
+		onEdt(() -> {
+			view.setEnabled(true);
+			view.setData(bytes);
+		});
+		typeAll("CD");
+		press("DELETE");
+		assertArrayEquals(new byte[] { (byte) 0xCD, 2 }, bytes);
+	}
+
+	@Test
+	void missingDataIsNotMoved() throws Exception {
+		final ResizableProvider provider = new ResizableProvider(new int[2000]) {
+			@Override
+			public boolean hasData(final long offset, final int length) {
+				return offset + length <= 1000;
+			}
+		};
+		open(provider, 0, 300);
+		onEdt(() -> view.setInsertMode(true));
+		for (final int offset : new int[] { 1500, 2000 }) {
+			for (int i = 0; i < 3; i++) {
+				onEdt(() -> {
+					view.setDefinitionStatus(DefinitionStatus.DEFINED);
+					view.setCurrentOffset(offset);
+				});
+				if (i == 0) {
+					type('A');
+				}
+				else {
+					press(i == 1 ? "DELETE" : "BACK_SPACE");
+				}
+			}
+		}
+		assertEquals(new ArrayList<String>(), provider.calls);
+	}
 }
