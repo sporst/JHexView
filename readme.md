@@ -1,0 +1,168 @@
+# JHexView
+
+A Swing component for displaying and editing binary data in Java applications such as hex editors and memory inspectors.
+
+![JHexView showing a Java class file, with a colored range and a selection](docs/screenshot.png)
+
+## Features
+
+- Side-by-side hex and ASCII views, both editable
+- Data from memory, or loaded on demand from an external source
+- Configurable bytes per row and column, with optional byte flipping for little-endian data
+- 32-bit and 64-bit offsets with a custom base address
+- Coloring of byte ranges, or of individual bytes by your own rules
+- Custom context menus and selection listeners
+- Configurable colors and font size, and sharp text on scaled screens
+
+## Requirements
+
+- Java 8 or newer to use the component
+- A JDK that can run Gradle 8.14 and compile for Java 8 to build it (tested with JDK 21)
+- [splib](https://github.com/sporst/splib), a small helper library
+
+## Try it
+
+```sh
+git clone https://github.com/sporst/splib
+git clone https://github.com/sporst/JHexView
+cd JHexView
+./gradlew runSample
+```
+
+On Windows, use `gradlew.bat` instead of `./gradlew`. If splib is not next to JHexView, add `-PsplibDir=/path/to/splib`.
+
+## Installation
+
+JHexView is not published to a Maven repository. Build it from source:
+
+```sh
+./gradlew build
+```
+
+Then add both `build/libs/jhexview.jar` and `build/libs/splib.jar` to the classpath of your application.
+
+## Usage
+
+This program shows the file passed on the command line:
+
+```java
+import java.awt.Color;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+
+import javax.swing.JFrame;
+import javax.swing.SwingUtilities;
+
+import tv.porst.jhexview.JHexView;
+import tv.porst.jhexview.JHexView.DefinitionStatus;
+import tv.porst.jhexview.SimpleDataProvider;
+
+public class Example {
+
+	public static void main(final String[] args) throws Exception {
+		final byte[] data = Files.readAllBytes(Paths.get(args[0]));
+
+		SwingUtilities.invokeLater(() -> {
+			final JHexView hexView = new JHexView();
+			hexView.setData(new SimpleDataProvider(data));
+			hexView.setDefinitionStatus(DefinitionStatus.DEFINED);
+			hexView.setEnabled(true);
+
+			// Highlight the first four bytes.
+			hexView.colorize(0, 0, 4, Color.BLACK, Color.ORANGE);
+
+			final JFrame frame = new JFrame("JHexView");
+			frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+			frame.add(hexView);
+			frame.setSize(800, 600);
+			frame.setVisible(true);
+		});
+	}
+}
+```
+
+The view shows `??` instead of data until its definition status is `DEFINED`, and it ignores input until it is enabled.
+
+`SimpleDataProvider` works directly on the array you pass in, so edits made in the view change that array. Pass a copy to keep the original.
+
+### Base address
+
+Give the view and the data provider the same address:
+
+```java
+hexView.setBaseAddress(0x400000);
+hexView.setData(new SimpleDataProvider(data, 0x400000));
+```
+
+### Loading data on demand
+
+Implement `IDataProvider` to show data that is not in memory yet, for example the memory of another process. If `hasData()` returns `false`, the view asks again every second for as long as `keepTrying()` returns `true`. Call `dataChanged()` on the registered listeners when the data changes.
+
+### Coloring
+
+`colorize()` colors a fixed range. The first argument is a level from 0 to 9; if ranges overlap, the lowest level wins.
+
+To color bytes by their value, set an `IColormap`. It receives the bytes that are currently visible and an index into them:
+
+```java
+// Gray out zero bytes.
+hexView.setColormap(new IColormap() {
+	@Override
+	public boolean colorize(final byte[] visibleData, final long index) {
+		return visibleData[(int) index] == 0;
+	}
+
+	@Override
+	public Color getForegroundColor(final byte[] visibleData, final long index) {
+		return Color.LIGHT_GRAY;
+	}
+
+	@Override
+	public Color getBackgroundColor(final byte[] visibleData, final long index) {
+		return null; // Keep the default.
+	}
+});
+```
+
+### Context menus and selection
+
+```java
+hexView.setMenuCreator(offset -> {
+	final JPopupMenu menu = new JPopupMenu();
+	menu.add(String.format("Offset %X", offset));
+	return menu;
+});
+
+hexView.addHexListener((start, length) ->
+	System.out.printf("Selected %X to %X%n", hexView.getFirstSelectedOffset(), hexView.getLastSelectedOffset()));
+```
+
+The `start` and `length` passed to the listener, like `getSelectionLength()` and `setSelectionLength()`, count hex digits, so one byte is 2.
+
+Call `hexView.dispose()` when you no longer need the view.
+
+## Keyboard
+
+| Key | Action |
+|---|---|
+| Arrow keys, Page Up, Page Down | Move the caret |
+| Shift + the keys above | Extend the selection |
+| Tab | Switch between the hex and ASCII views |
+| 0–9, A–F | Edit the data in the hex view |
+| Any Latin-1 character | Edit the data in the ASCII view |
+
+## Development
+
+| Command | Description |
+|---|---|
+| `./gradlew build` | Build the JAR files and run the tests |
+| `./gradlew test` | Run the tests only |
+| `./gradlew runSample` | Start the [sample application](sample/tv/porst/jhexview/sample/Main.java) |
+
+Bug reports and pull requests are welcome on [GitHub](https://github.com/sporst/JHexView/issues).
+
+## License
+
+JHexView is licensed under the [GNU General Public License 2.0](gpl.txt).
+
+Created by [Sebastian Porst](https://github.com/sporst).
