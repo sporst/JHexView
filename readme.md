@@ -161,6 +161,30 @@ hexView.setColormap((offset, value) ->
 	: null);
 ```
 
+### Dark themes
+
+All colors can be changed. This is a dark theme:
+
+```java
+final Color background = new Color(0x1E1E1E);
+final Color text = new Color(0xD4D4D4);
+
+hexView.setBackgroundColorOffsetView(new Color(0x2D2D2D));
+hexView.setBackgroundColorHexView(background);
+hexView.setBackgroundColorAsciiView(background);
+hexView.setFontColorOffsetView(new Color(0x858585));
+hexView.setFontColorHexView1(text);
+hexView.setFontColorHexView2(new Color(0x9CDCFE));
+hexView.setFontColorAsciiView(text);
+hexView.setFontColorDisabled(new Color(0x6A6A6A));
+hexView.setSelectionColor(new Color(0x264F78));
+hexView.setHighlightColor(new Color(0x3A3D41));
+hexView.setSeparatorColor(new Color(0x555555));
+hexView.setCaretColor(Color.WHITE);
+```
+
+Selected bytes keep the text colors of ranges and rules that have no background color of their own. Call `setFontColorSelection()` to use one text color for all selected bytes.
+
 ### Context menus and selection
 
 ```java

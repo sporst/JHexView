@@ -3,12 +3,14 @@ package tv.porst.jhexview;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
+import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
@@ -16,6 +18,7 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -2573,5 +2576,107 @@ class JHexViewTest {
 			}
 		}
 		assertEquals(new ArrayList<String>(), provider.calls);
+	}
+
+	@Test
+	void allColorsCanBeChanged() throws Exception {
+		open(new Provider(numbers(64)), 0, 300);
+		onEdt(() -> view.setFontSize(30)); // Large characters have pixels that are not blended.
+		assertEquals(0, count(paint(), Color.MAGENTA));
+
+		onEdt(() -> view.setSeparatorColor(Color.MAGENTA));
+		assertEquals(Color.MAGENTA, view.getSeparatorColor());
+		assertTrue(count(paint(), Color.MAGENTA) >= 250);
+		onEdt(() -> view.setSeparatorColor(Color.BLACK));
+
+		onEdt(() -> view.setHighlightColor(Color.MAGENTA));
+		assertEquals(Color.MAGENTA, view.getHighlightColor());
+		assertEquals(0, count(paint(), Color.MAGENTA));
+		final int x = 20 + 8 * charWidth() + 12;
+		hover(x);
+		assertTrue(count(paint(), Color.MAGENTA) > 0);
+		onEdt(() -> view.setHighlightColor(new Color(0, true)));
+		final BufferedImage transparent = paint();
+		hover(5);
+		assertArrayEquals(pixels(paint(), 0, 780), pixels(transparent, 0, 780));
+
+		onEdt(() -> view.setSelection(0, 4));
+		assertNull(view.getFontColorSelection());
+		onEdt(() -> view.setFontColorSelection(Color.MAGENTA));
+		assertEquals(Color.MAGENTA, view.getFontColorSelection());
+		assertTrue(count(paint(), Color.MAGENTA) > 0);
+		onEdt(() -> view.setFontColorSelection(null));
+		assertEquals(0, count(paint(), Color.MAGENTA));
+
+		onEdt(() -> {
+			view.setFontColorDisabled(Color.MAGENTA);
+			view.setEnabled(false);
+		});
+		assertEquals(Color.MAGENTA, view.getFontColorDisabled());
+		assertTrue(count(paint(), Color.MAGENTA) > 0);
+		onEdt(() -> view.setEnabled(true));
+
+		// The caret is only drawn in a focused window.
+		final BufferedImage image = new BufferedImage(800, 300, BufferedImage.TYPE_INT_RGB);
+		final Method drawCaret = JHexView.class.getDeclaredMethod("drawCaret", Graphics.class);
+		drawCaret.setAccessible(true);
+		onEdt(() -> {
+			view.setCaretColor(Color.MAGENTA);
+			view.setCurrentOffset(1);
+			((Caret) field(view, "m_caret")).setVisible(true);
+			drawCaret.invoke(view, image.getGraphics());
+		});
+		assertEquals(Color.MAGENTA, view.getCaretColor());
+		assertTrue(count(image, Color.MAGENTA) > 10);
+
+		onEdt(() -> {
+			assertEquals(Color.YELLOW, view.getSelectionColor());
+			assertThrows(NullPointerException.class, () -> view.setCaretColor(null));
+			assertThrows(NullPointerException.class, () -> view.setSeparatorColor(null));
+			assertThrows(NullPointerException.class, () -> view.setHighlightColor(null));
+			assertThrows(NullPointerException.class, () -> view.setFontColorDisabled(null));
+		});
+	}
+
+	@Test
+	void selectedBytesKeepTheirTextColor() throws Exception {
+		for (final boolean ascii : new boolean[] { false, true }) {
+			for (final boolean range : new boolean[] { false, true }) {
+				open(new Provider(numbers(64)), 0, 300);
+				onEdt(() -> {
+					view.setFontSize(30);
+					if (range) {
+						view.colorize(0, 64, Color.MAGENTA, null);
+					}
+					else {
+						view.setColormap((offset, value) -> ByteColors.text(Color.MAGENTA));
+					}
+				});
+				if (ascii) {
+					press("TAB");
+				}
+				onEdt(() -> view.setSelection(0, 64));
+				BufferedImage image = paint();
+				assertTrue(count(image, Color.MAGENTA) > 0);
+				assertTrue(count(image, Color.YELLOW) > 0);
+
+				// The program can choose another color for the selection.
+				onEdt(() -> view.setFontColorSelection(Color.BLACK));
+				image = paint();
+				assertEquals(0, count(image, Color.MAGENTA));
+
+				// Text that was chosen for another background is not used on the selection.
+				onEdt(() -> {
+					view.setFontColorSelection(null);
+					view.colorize(0, 64, Color.MAGENTA, Color.CYAN);
+				});
+				image = paint();
+				assertEquals(0, count(image, Color.MAGENTA) + count(image, Color.CYAN));
+				onEdt(view::clearSelection);
+				image = paint();
+				assertTrue(count(image, Color.MAGENTA) > 0 && count(image, Color.CYAN) > 0);
+				onEdt(view::dispose);
+			}
+		}
 	}
 }

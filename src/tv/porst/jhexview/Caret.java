@@ -40,17 +40,18 @@ final class Caret {
 	 * Draws the caret if it is visible.
 	 *
 	 * @param g The graphics context where the caret is drawn.
+	 * @param color The color of the caret.
 	 * @param x The x coordinate of the caret.
 	 * @param y The y coordinate of the top of the caret.
 	 * @param height The height of the caret.
 	 */
-	void draw(final Graphics g, final int x, final int y, final int height) {
+	void draw(final Graphics g, final Color color, final int x, final int y, final int height) {
 
 		if (m_visible) {
 
 			final Color oldColor = g.getColor();
 
-			g.setColor(Color.RED);
+			g.setColor(color);
 			g.drawLine(x, y, x, y + height - 1);
 
 			g.setColor(oldColor);

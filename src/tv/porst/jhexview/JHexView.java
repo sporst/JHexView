@@ -243,7 +243,7 @@ public final class JHexView extends JComponent {
 	/**
 	 * Color that is used to draw all text in disabled components.
 	 */
-	private final Color m_disabledColor = Color.GRAY;
+	private Color m_disabledColor = Color.GRAY;
 
 	/**
 	 * Blinking caret of the component. It only blinks while the component is part
@@ -276,7 +276,22 @@ public final class JHexView extends JComponent {
 	 * Color that is used to highlight data when the
 	 * mouse cursor hovers of the data.
 	 */
-	private final Color m_colorHighlight = Color.LIGHT_GRAY;
+	private Color m_colorHighlight = Color.LIGHT_GRAY;
+
+	/**
+	 * Color of the caret.
+	 */
+	private Color m_caretColor = Color.RED;
+
+	/**
+	 * Color of the lines between the views.
+	 */
+	private Color m_separatorColor = Color.BLACK;
+
+	/**
+	 * Text color of selected bytes or null to use their normal color.
+	 */
+	private Color m_fontColorSelection = null;
 
 	/**
 	 * Start with an undefined definition status.
@@ -564,12 +579,6 @@ public final class JHexView extends JComponent {
 
 		for (int i = 0; i < bytesToDraw; i++, currentOffset++) {
 
-			ColoredRange range = findColoredRange(currentOffset);
-
-			if (range != null && currentOffset + bytesToDraw < range.getStart()) {
-				range = null;
-			}
-
 			if (i != 0 && i % m_bytesPerRow == 0) {
 				// If the end of a row is reached, reset the
 				// x-coordinate and increase the y-coordinate.
@@ -586,38 +595,7 @@ public final class JHexView extends JComponent {
 				final String dataString = String.valueOf(c);
 
 				if (isDrawnEnabled()) {
-
-							if (isSelectedOffset(currentOffset, Views.ASCII_VIEW)) {
-
-								g.setColor(m_selectionColor);
-								g.fillRect(x, y - m_charHeight, m_charWidth, m_charHeight + 2);
-
-								// Choose the right color for the ASCII view
-								g.setColor(m_fontColorAscii);
-							}
-							else if (range != null && range.containsOffset(currentOffset)) {
-
-								final Color bgColor = range.getBackgroundColor();
-
-								if (bgColor != null) {
-									g.setColor(bgColor);
-									g.fillRect(x, y - m_charHeight, m_charWidth, m_charHeight + 2);
-								}
-
-								g.setColor(range.getColor() != null ? range.getColor() : m_fontColorAscii);
-							}
-							else {
-
-								final ByteColors colors = getByteColors(currentOffset, data, i);
-
-								if (colors != null && colors.getBackgroundColor() != null) {
-									g.setColor(colors.getBackgroundColor());
-									g.fillRect(x, y - m_charHeight, m_charWidth, m_charHeight + 2);
-								}
-
-								g.setColor(colors != null && colors.getTextColor() != null ? colors.getTextColor() : m_fontColorAscii);
-							}
-
+					drawByteBackground(g, x, y, 1, currentOffset, data, i, isSelectedOffset(currentOffset, Views.ASCII_VIEW), m_fontColorAscii);
 				}
 				else {
 					g.setColor(!m_disabledColor.equals(m_bgColorAscii) ? m_disabledColor : Color.WHITE);
@@ -630,16 +608,49 @@ public final class JHexView extends JComponent {
 			}
 
 			x += characterWidth;
-
-			if (range != null && !range.containsOffset(currentOffset)) {
-
-				range = findColoredRange(currentOffset);
-
-				if (range != null && currentOffset + bytesToDraw < range.getStart()) {
-					range = null;
-				}
-			}
 		}
+	}
+
+	/**
+	 * Draws the background of a byte and selects the color of its text.
+	 *
+	 * @param g The graphics context of the hex panel.
+	 * @param x The x coordinate of the byte.
+	 * @param y The y coordinate of the baseline.
+	 * @param characters The number of characters of the byte.
+	 * @param offset The offset of the byte.
+	 * @param data The visible data or null if the data is undefined.
+	 * @param index The index of the byte in the visible data.
+	 * @param selected True, if the byte is selected. False, otherwise.
+	 * @param defaultTextColor The text color of bytes without special colors.
+	 */
+	private void drawByteBackground(final Graphics g, final int x, final int y, final int characters, final long offset,
+			final byte[] data, final int index, final boolean selected, final Color defaultTextColor) {
+
+		final ColoredRange range = findColoredRange(offset);
+
+		final ByteColors colors = range != null ? ByteColors.of(range.getColor(), range.getBackgroundColor())
+				: getByteColors(offset, data, index);
+
+		Color textColor = colors == null ? null : colors.getTextColor();
+		Color backgroundColor = colors == null ? null : colors.getBackgroundColor();
+
+		if (selected) {
+
+			// Text that belongs to another background can be unreadable on the selection.
+			if (m_fontColorSelection != null || backgroundColor != null) {
+				textColor = m_fontColorSelection;
+			}
+
+			backgroundColor = m_selectionColor;
+		}
+
+		if (backgroundColor != null) {
+			g.setColor(backgroundColor);
+			g.fillRect(x, y - m_charHeight, characters * m_charWidth, m_charHeight + 2);
+		}
+
+		g.setColor(textColor != null ? textColor : defaultTextColor);
 	}
 
 	/**
@@ -677,7 +688,7 @@ public final class JHexView extends JComponent {
 		g.fillRect(-m_firstColumn * m_charWidth + m_hexViewWidth + m_offsetViewWidth, 0, m_firstColumn * m_charWidth + getWidth() - (m_hexViewWidth + m_offsetViewWidth) - m_scrollbar.getWidth(), getHeight() - m_horizontalScrollbar.getHeight());
 
 		// Draw the lines that separate the individual views
-		g.setColor(Color.BLACK);
+		g.setColor(m_separatorColor);
 		g.drawLine(-m_firstColumn * m_charWidth + m_offsetViewWidth, 0, -m_firstColumn * m_charWidth + m_offsetViewWidth, getHeight());
 		g.drawLine(-m_firstColumn * m_charWidth + m_offsetViewWidth + m_hexViewWidth, 0, -m_firstColumn * m_charWidth + m_offsetViewWidth + m_hexViewWidth, getHeight());
 	}
@@ -730,7 +741,7 @@ public final class JHexView extends JComponent {
 		// Calculate the position of the row
 		final int y = 3 + m_paddingTop - characterHeight + characterHeight * currentRow;
 
-		m_caret.draw(g, x, y, characterHeight);
+		m_caret.draw(g, m_caretColor, x, y, characterHeight);
 	}
 
 	/**
@@ -757,7 +768,7 @@ public final class JHexView extends JComponent {
 		// Calculate the position of the row.
 		final int y = 3 + m_paddingTop - characterHeight + characterHeight * currentRow;
 
-		m_caret.draw(g, x, y, characterHeight);
+		m_caret.draw(g, m_caretColor, x, y, characterHeight);
 	}
 
 	/**
@@ -803,8 +814,6 @@ public final class JHexView extends JComponent {
 			final int dataPosition = (int) (flipPosition(getFirstVisibleByte() + i) - getFirstVisibleByte());
 			final long dataOffset = getFirstVisibleOffset() + dataPosition;
 
-			final ColoredRange range = findColoredRange(dataOffset);
-
 			if (i != 0) {
 				if (i % m_bytesPerRow == 0) {
 					// If the end of a row was reached, reset the x-coordinate
@@ -824,33 +833,8 @@ public final class JHexView extends JComponent {
 			}
 
 			if (isDrawnEnabled()) {
-				if (isSelectedOffset(currentOffset, Views.HEX_VIEW)) {
-					g.setColor(m_selectionColor);
-					g.fillRect(x, y - m_charHeight, 2 * m_charWidth, m_charHeight + 2);
-
-					// Choose the right color for the hex view
-					g.setColor(evenColumn ? m_fontColorHex1 : m_fontColorHex2);
-				}
-				else if (range != null && range.containsOffset(dataOffset)) {
-					final Color bgColor = range.getBackgroundColor();
-
-					if (bgColor != null) {
-						g.setColor(bgColor);
-						g.fillRect(x, y - m_charHeight, 2 * m_charWidth, m_charHeight + 2);
-					}
-
-					g.setColor(range.getColor() != null ? range.getColor() : (evenColumn ? m_fontColorHex1 : m_fontColorHex2));
-				}
-				else {
-					final ByteColors colors = getByteColors(dataOffset, data, dataPosition);
-
-					if (colors != null && colors.getBackgroundColor() != null) {
-						g.setColor(colors.getBackgroundColor());
-						g.fillRect(x, y - m_charHeight, 2 * m_charWidth, m_charHeight + 2);
-					}
-
-					g.setColor(colors != null && colors.getTextColor() != null ? colors.getTextColor() : (evenColumn ? m_fontColorHex1 : m_fontColorHex2));
-				}
+				drawByteBackground(g, x, y, 2, dataOffset, data, dataPosition, isSelectedOffset(currentOffset, Views.HEX_VIEW),
+						evenColumn ? m_fontColorHex1 : m_fontColorHex2);
 			}
 			else {
 				g.setColor(!m_disabledColor.equals(m_bgColorHex) ? m_disabledColor : Color.WHITE);
@@ -2305,6 +2289,15 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Returns the color of the caret.
+	 *
+	 * @return The color of the caret.
+	 */
+	public Color getCaretColor() {
+		return m_caretColor;
+	}
+
+	/**
 	 * Returns the spacing between columns in pixels.
 	 *
 	 * @return The spacing between columns.
@@ -2373,6 +2366,15 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Returns the text color of a disabled view.
+	 *
+	 * @return The text color of a disabled view.
+	 */
+	public Color getFontColorDisabled() {
+		return m_disabledColor;
+	}
+
+	/**
 	 * Returns the current font color of even columns in the hex view.
 	 *
 	 * @return The current font color of even columns in the hex view.
@@ -2398,6 +2400,15 @@ public final class JHexView extends JComponent {
 	public Color getFontColorOffsetView() {
 		return m_fontColorOffsets;
 	}
+	/**
+	 * Returns the text color of selected bytes.
+	 *
+	 * @return The text color or null if selected bytes use their normal color.
+	 */
+	public Color getFontColorSelection() {
+		return m_fontColorSelection;
+	}
+
 
 	/**
 	 * Returns the size of the font that is used to draw all data.
@@ -2406,6 +2417,15 @@ public final class JHexView extends JComponent {
 	 */
 	public int getFontSize() {
 		return m_font.getSize();
+	}
+
+	/**
+	 * Returns the background color of the byte under the mouse.
+	 *
+	 * @return The background color of the byte under the mouse.
+	 */
+	public Color getHighlightColor() {
+		return m_colorHighlight;
 	}
 
 	/**
@@ -2519,6 +2539,24 @@ public final class JHexView extends JComponent {
 		final int height = m_paddingTop + PREFERRED_ROWS * m_rowHeight + m_horizontalScrollbar.getPreferredSize().height;
 
 		return new Dimension(width, height);
+	}
+
+	/**
+	 * Returns the background color of selected bytes.
+	 *
+	 * @return The background color of selected bytes.
+	 */
+	public Color getSelectionColor() {
+		return m_selectionColor;
+	}
+
+	/**
+	 * Returns the color of the lines between the views.
+	 *
+	 * @return The color of the lines between the views.
+	 */
+	public Color getSeparatorColor() {
+		return m_separatorColor;
 	}
 
 	/**
@@ -2764,6 +2802,24 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Sets the color of the caret.
+	 *
+	 * @param color The new color.
+	 *
+	 * @throws NullPointerException Thrown if the color is null.
+	 */
+	public void setCaretColor(final Color color) {
+
+		if (color == null) {
+			throw new NullPointerException("Error: Color can't be null");
+		}
+
+		m_caretColor = color;
+
+		repaint();
+	}
+
+	/**
 	 * Sets the rule that is used to color individual bytes. Ranges that were
 	 * colored with colorize() take precedence.
 	 *
@@ -2981,6 +3037,25 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Sets the text color of a disabled view. It is also used while data is missing.
+	 * On a background with the same color, the text is white.
+	 *
+	 * @param color The new color.
+	 *
+	 * @throws NullPointerException Thrown if the color is null.
+	 */
+	public void setFontColorDisabled(final Color color) {
+
+		if (color == null) {
+			throw new NullPointerException("Error: Color can't be null");
+		}
+
+		m_disabledColor = color;
+
+		repaint();
+	}
+
+	/**
 	 * Sets the current font color of even columns in the hex view.
 	 *
 	 * @param color The new font color of even columns in the hex view.
@@ -3033,6 +3108,22 @@ public final class JHexView extends JComponent {
 
 		repaint();
 	}
+	/**
+	 * Sets the text color of selected bytes.
+	 *
+	 * By default, selected bytes keep the text colors of ranges and rules, unless
+	 * these also set a background color. The text might not be readable on the
+	 * selection then, so these bytes are shown in the text color of the view.
+	 *
+	 * @param color The new color of all selected bytes or null to use the default.
+	 */
+	public void setFontColorSelection(final Color color) {
+
+		m_fontColorSelection = color;
+
+		repaint();
+	}
+
 
 	/**
 	 * Sets the size of the font that is used to draw all data.
@@ -3056,6 +3147,25 @@ public final class JHexView extends JComponent {
 		updateHexViewWidth();
 		revalidate();
 		setScrollBarMaximum();
+
+		repaint();
+	}
+
+	/**
+	 * Sets the background color of the byte under the mouse. Use a transparent
+	 * color to turn the highlight off.
+	 *
+	 * @param color The new color.
+	 *
+	 * @throws NullPointerException Thrown if the color is null.
+	 */
+	public void setHighlightColor(final Color color) {
+
+		if (color == null) {
+			throw new NullPointerException("Error: Color can't be null");
+		}
+
+		m_colorHighlight = color;
 
 		repaint();
 	}
@@ -3121,6 +3231,24 @@ public final class JHexView extends JComponent {
 
 		repaint();
 	}
+	/**
+	 * Sets the color of the lines between the views.
+	 *
+	 * @param color The new color.
+	 *
+	 * @throws NullPointerException Thrown if the color is null.
+	 */
+	public void setSeparatorColor(final Color color) {
+
+		if (color == null) {
+			throw new NullPointerException("Error: Color can't be null");
+		}
+
+		m_separatorColor = color;
+
+		repaint();
+	}
+
 
 	/**
 	 * Selects bytes and scrolls to the first one if it is not visible. The caret
