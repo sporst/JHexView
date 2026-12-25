@@ -53,6 +53,11 @@ public final class SimpleDataProvider extends AbstractDataProvider {
 		return this.m_data.length;
 	}
 
+	/**
+	 * Returns the offset of the first byte.
+	 *
+	 * @return The offset of the first byte.
+	 */
 	public long getOffset() {
 		return m_offset;
 	}

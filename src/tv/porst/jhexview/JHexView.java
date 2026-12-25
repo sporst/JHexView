@@ -1795,12 +1795,13 @@ public final class JHexView extends JComponent {
 	 * Colorizes a range of bytes in special colors. To keep the default text or
 	 * background color, it is possible to pass null as these colors.
 	 *
-	 * @param offset The start offset of the byte range.
+	 * @param level The level of the range, from 0 to 9. If ranges overlap, the lowest level is shown.
+	 * @param offset The start offset of the byte range, including the base address.
 	 * @param size The number of bytes in the range.
 	 * @param color The text color that is used to color that range.
 	 * @param bgcolor The background color that is used to color that range.
 	 *
-	 * @throws IllegalArgumentException Thrown if offset is negative or size is not positive.
+	 * @throws IllegalArgumentException Thrown if offset is negative, size is not positive or the level is invalid.
 	 */
 	public void colorize(final int level, final long offset, final long size, final Color color, final Color bgcolor) {
 
@@ -1821,6 +1822,11 @@ public final class JHexView extends JComponent {
 		repaint();
 	}
 
+	/**
+	 * Stops all timers and removes the listeners of the component, also from its
+	 * data provider. Call this method when the component is no longer needed. It
+	 * can't be used afterwards.
+	 */
 	public void dispose() {
 
 		removeMouseListener(m_listener);
@@ -2070,14 +2076,22 @@ public final class JHexView extends JComponent {
 		return m_hexViewWidth;
 	}
 
+	/**
+	 * Returns the offset after the last byte of the data.
+	 *
+	 * @return The offset after the last byte of the data.
+	 *
+	 * @throws NullPointerException Thrown if there is no data provider.
+	 */
 	public long getLastOffset() {
 		return getBaseAddress() + m_dataProvider.getDataLength();
 	}
 
 	/**
-	 * Returns the last selected offset.
+	 * Returns the offset after the last selected byte. If nothing is selected,
+	 * this is usually the offset of the caret.
 	 *
-	 * @return The last selected offset.
+	 * @return The offset after the last selected byte.
 	 */
 	public long getLastSelectedOffset() {
 
@@ -2092,10 +2106,23 @@ public final class JHexView extends JComponent {
 		}
 	}
 
+	/**
+	 * Returns the length of the selection in hex digits. One byte has two digits.
+	 *
+	 * @return The number of selected digits. It is negative if the selection ends
+	 * before the position where it was started.
+	 */
 	public long getSelectionLength() {
 		return m_selectionLength;
 	}
 
+	/**
+	 * Returns the number of bytes that are currently visible.
+	 *
+	 * @return The number of visible bytes.
+	 *
+	 * @throws NullPointerException Thrown if there is no data provider.
+	 */
 	public int getVisibleBytes() {
 
 		final int visibleBytes = getMaximumVisibleBytes();
@@ -2154,6 +2181,14 @@ public final class JHexView extends JComponent {
 		return m_enabled;
 	}
 
+	/**
+	 * Removes an event listener.
+	 *
+	 * @param listener The listener to remove.
+	 *
+	 * @throws NullPointerException Thrown if the listener argument is null.
+	 * @throws IllegalArgumentException Thrown if the listener was not added before.
+	 */
 	public void removeHexListener(final IHexViewListener listener) {
 
 		if (listener == null) {
@@ -2317,6 +2352,12 @@ public final class JHexView extends JComponent {
 		repaint();
 	}
 
+	/**
+	 * Sets the rule that is used to color individual bytes. Ranges that were
+	 * colored with colorize() take precedence.
+	 *
+	 * @param colormap The new rule. If this parameter is null, no rule is used.
+	 */
 	public void setColormap(final IColormap colormap) {
 		m_colormap = colormap;
 
@@ -2466,6 +2507,13 @@ public final class JHexView extends JComponent {
 		repaint();
 	}
 
+	/**
+	 * Sets whether the bytes inside each column of the hex view are shown in
+	 * reverse order. This is useful for little-endian data. The ASCII view does
+	 * not change.
+	 *
+	 * @param flip True, to flip the bytes. False, otherwise.
+	 */
 	public void setFlipBytes(final boolean flip) {
 
 		if (m_flipBytes == flip) {
@@ -2576,7 +2624,7 @@ public final class JHexView extends JComponent {
 	/**
 	 * Sets the width of the hex view.
 	 *
-	 * @param width The new width of the offset view.
+	 * @param width The new width of the hex view in pixels.
 	 *
 	 * @throws IllegalArgumentException Thrown if the new width is smaller than 1.
 	 */
@@ -2604,6 +2652,13 @@ public final class JHexView extends JComponent {
 		m_menuCreator = creator;
 	}
 
+	/**
+	 * Sets the background color of selected bytes.
+	 *
+	 * @param color The new selection color.
+	 *
+	 * @throws NullPointerException Thrown if the color is null.
+	 */
 	public void setSelectionColor(final Color color) {
 
 		if (color == null) {
@@ -2615,6 +2670,13 @@ public final class JHexView extends JComponent {
 		repaint();
 	}
 
+	/**
+	 * Selects data, starting where the current selection starts or at the caret
+	 * if nothing is selected. The caret moves to the end of the selection.
+	 *
+	 * @param selectionLength The number of hex digits to select. One byte has two
+	 * digits. The number is negative to select data before the caret.
+	 */
 	public void setSelectionLength(final long selectionLength) {
 
 		m_selectionLength = selectionLength;
@@ -2629,10 +2691,11 @@ public final class JHexView extends JComponent {
 	/**
 	 * Removes special colorization from a range of bytes.
 	 *
-	 * @param offset The start offset of the byte range.
+	 * @param level The level to remove the colors from, from 0 to 9. Other levels do not change.
+	 * @param offset The start offset of the byte range, including the base address.
 	 * @param size The number of bytes in the byte range.
 	 *
-	 * @throws IllegalArgumentException Thrown if offset is negative or size is not positive.
+	 * @throws IllegalArgumentException Thrown if offset is negative, size is not positive or the level is invalid.
 	 */
 	public void uncolorize(final int level, final long offset, final long size) {
 
@@ -2653,6 +2716,9 @@ public final class JHexView extends JComponent {
 		repaint();
 	}
 
+	/**
+	 * Removes all special range colorizations from all levels.
+	 */
 	public void uncolorizeAll() {
 
 		for (final ColoredRangeManager coloredRange : m_coloredRanges) {
@@ -2663,7 +2729,9 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
-	 * Removes all special range colorizations.
+	 * Removes all special range colorizations from one level.
+	 *
+	 * @param level The level to clear, from 0 to 9.
 	 */
 	public void uncolorizeAll(final int level) {
 
@@ -3190,7 +3258,11 @@ public final class JHexView extends JComponent {
 	 *
 	 */
 	public enum AddressMode {
-		BIT32, BIT64
+		/** Offsets with 8 digits. */
+		BIT32,
+
+		/** Offsets with 16 digits. */
+		BIT64
 	}
 
 	/**
@@ -3199,6 +3271,10 @@ public final class JHexView extends JComponent {
 	 *
 	 */
 	public enum DefinitionStatus {
-		DEFINED, UNDEFINED
+		/** The data is shown. */
+		DEFINED,
+
+		/** Question marks are shown. */
+		UNDEFINED
 	}
 }

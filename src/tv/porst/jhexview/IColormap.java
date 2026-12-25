@@ -2,6 +2,9 @@ package tv.porst.jhexview;
 
 import java.awt.Color;
 
+/**
+ * Rule that colors individual bytes, for example depending on their value.
+ */
 public interface IColormap {
 
 	/**
