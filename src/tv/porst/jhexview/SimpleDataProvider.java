@@ -27,8 +27,19 @@ public final class SimpleDataProvider extends AbstractDataProvider {
 		this.m_data = data;
 	}
 
+	/**
+	 * Checks an area before its offset is converted to an array index.
+	 */
+	private void checkArea(final long offset, final int length) {
+		if (!hasData(offset, length)) {
+			throw new IndexOutOfBoundsException("Error: Invalid area: " + length + " bytes at offset " + offset);
+		}
+	}
+
 	@Override
 	public byte[] getData(final long offset, final int length) {
+		checkArea(offset, length);
+
 		return Arrays.copyOfRange(this.m_data, (int) offset, (int) offset + length);
 	}
 
@@ -39,7 +50,7 @@ public final class SimpleDataProvider extends AbstractDataProvider {
 
 	@Override
 	public boolean hasData(final long offset, final int length) {
-		return offset >= 0 && offset + length <= getDataLength();
+		return offset >= 0 && length >= 0 && offset <= getDataLength() - length;
 	}
 
 	@Override
@@ -53,9 +64,13 @@ public final class SimpleDataProvider extends AbstractDataProvider {
 	 *
 	 * @param offset The offset of the first byte to overwrite.
 	 * @param data The new bytes.
+	 *
+	 * @throws IndexOutOfBoundsException Thrown if the bytes do not fit into the data.
 	 */
 	@Override
 	public void setData(final long offset, final byte[] data) {
+
+		checkArea(offset, data.length);
 
 		System.arraycopy(data, 0, this.m_data, (int) offset, data.length);
 

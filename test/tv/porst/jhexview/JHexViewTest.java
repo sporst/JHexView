@@ -1714,4 +1714,77 @@ class JHexViewTest {
 		}
 		assertArrayEquals(new byte[] { (byte) 0xAF, 0x09 }, bytes);
 	}
+
+	@Test
+	void undefinedDataCanNotBeEdited() throws Exception {
+		final byte[] bytes = new byte[4];
+		open(new Provider(bytes), 0, 300);
+		onEdt(() -> view.setDefinitionStatus(DefinitionStatus.UNDEFINED));
+		for (int i = 0; i < 2; i++) {
+			type('A');
+			assertArrayEquals(new byte[4], bytes);
+			assertEquals(0, view.getCurrentOffset());
+			press("TAB");
+		}
+		onEdt(() -> view.setDefinitionStatus(DefinitionStatus.DEFINED));
+		type('A');
+		assertEquals((byte) 0xA0, bytes[0]);
+	}
+
+	/** Data of which only a part is available. */
+	private static class PartialProvider extends AbstractDataProvider {
+		final byte[] bytes = new byte[16000];
+		volatile int available = 8000;
+
+		@Override
+		public byte[] getData(final long offset, final int length) {
+			assertTrue(hasData(offset, length), "missing: " + offset);
+			return Arrays.copyOfRange(bytes, (int) offset, (int) offset + length);
+		}
+
+		@Override
+		public long getDataLength() {
+			return bytes.length;
+		}
+
+		@Override
+		public boolean hasData(final long offset, final int length) {
+			return offset + length <= available;
+		}
+
+		@Override
+		public boolean isEditable() {
+			return true;
+		}
+
+		@Override
+		public void setData(final long offset, final byte[] data) {
+			System.arraycopy(data, 0, bytes, (int) offset, data.length);
+			notifyDataChanged();
+		}
+	}
+
+	@Test
+	void missingDataCanNotBeEdited() throws Exception {
+		for (int i = 0; i < 2; i++) {
+			final PartialProvider provider = new PartialProvider();
+			open(provider, 0, 300);
+			if (i == 1) {
+				press("TAB");
+			}
+			onEdt(() -> view.setCurrentOffset(12000));
+			onEdt(() -> verticalScrollBar().setValue(0)); // The caret stays where it is.
+			paint();
+			assertEquals(DefinitionStatus.DEFINED, view.getDefinitionStatus());
+			type('A');
+			assertArrayEquals(new byte[16000], provider.bytes);
+
+			// The missing data is shown and requested.
+			assertEquals(12000, view.getCurrentOffset());
+			assertEquals(12000, view.getFirstVisibleOffset());
+			paint();
+			assertEquals(DefinitionStatus.UNDEFINED, view.getDefinitionStatus());
+			onEdt(view::dispose);
+		}
+	}
 }

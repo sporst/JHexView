@@ -51,4 +51,16 @@ class SimpleDataProviderTest {
 		provider.setData(1, new byte[] { 7 });
 		assertEquals(1, seen.size());
 	}
+
+	@Test
+	void offsetsOutsideTheDataAreRejected() {
+		final byte[] bytes = new byte[4];
+		final SimpleDataProvider provider = new SimpleDataProvider(bytes);
+		for (final long offset : new long[] { -1, 4, 1L << 32, Long.MAX_VALUE }) {
+			assertFalse(provider.hasData(offset, 1));
+			assertThrows(IndexOutOfBoundsException.class, () -> provider.getData(offset, 1));
+			assertThrows(IndexOutOfBoundsException.class, () -> provider.setData(offset, new byte[] { 9 }));
+		}
+		assertArrayEquals(new byte[4], bytes);
+	}
 }

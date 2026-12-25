@@ -3065,6 +3065,12 @@ public final class JHexView extends JComponent {
 				return;
 			}
 
+			if (!m_dataProvider.hasData(pos / 2, 1)) {
+				// Show the byte so that the missing data is requested.
+				moveCaret(pos);
+				return;
+			}
+
 			moveCaretForEdit(pos);
 
 			// Unlike in the hex view, bytes are never flipped in the ASCII view.
@@ -3092,9 +3098,15 @@ public final class JHexView extends JComponent {
 				return;
 			}
 
-			moveCaretForEdit(pos);
+			final long dataPosition = flipPosition(pos / 2);
 
-			final long dataPosition = getCurrentOffset() - m_baseAddress;
+			if (!m_dataProvider.hasData(dataPosition, 1)) {
+				// Show the byte so that the missing data is requested.
+				moveCaret(pos);
+				return;
+			}
+
+			moveCaretForEdit(pos);
 
 			final byte[] data = m_dataProvider.getData(dataPosition, 1);
 
@@ -3160,6 +3172,11 @@ public final class JHexView extends JComponent {
 		public void keyPressed(final KeyEvent arg0) {
 
 			if (!isEnabled() || m_dataProvider == null || isShortcut(arg0)) {
+				return;
+			}
+
+			if (m_status != DefinitionStatus.DEFINED) {
+				// Nobody should change bytes that are only shown as question marks.
 				return;
 			}
 
