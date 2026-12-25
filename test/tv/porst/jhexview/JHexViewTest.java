@@ -1787,4 +1787,75 @@ class JHexViewTest {
 			onEdt(view::dispose);
 		}
 	}
+
+	@Test
+	void availableDataIsShownAfterScrollingAwayFromMissingData() throws Exception {
+		open(new PartialProvider(), 0, 300);
+		for (final boolean wheel : new boolean[] { false, true }) {
+			onEdt(() -> verticalScrollBar().setValue(700));
+			paint();
+			assertEquals(DefinitionStatus.UNDEFINED, view.getDefinitionStatus());
+			waitForCheck(); // The provider gives up.
+
+			// Other missing data
+			onEdt(() -> verticalScrollBar().setValue(800));
+			paint();
+			assertEquals(DefinitionStatus.UNDEFINED, view.getDefinitionStatus());
+
+			if (wheel) {
+				wheel(-700);
+			}
+			else {
+				onEdt(() -> verticalScrollBar().setValue(0));
+			}
+			paint();
+			assertEquals(DefinitionStatus.DEFINED, view.getDefinitionStatus());
+			assertTrue(view.isEnabled());
+		}
+	}
+
+	@Test
+	void missingDataIsShownWhenTheProviderReportsIt() throws Exception {
+		final PartialProvider provider = new PartialProvider();
+		open(provider, 0, 300);
+		onEdt(() -> view.gotoOffset(12000));
+		paint();
+		waitForCheck(); // The provider gives up.
+		onEdt(provider::notifyDataChanged);
+		assertEquals(DefinitionStatus.UNDEFINED, view.getDefinitionStatus());
+		provider.available = 16000;
+		onEdt(provider::notifyDataChanged);
+		assertEquals(DefinitionStatus.DEFINED, view.getDefinitionStatus());
+		assertTrue(view.isEnabled());
+	}
+
+	@Test
+	void otherMissingDataIsRequestedAfterTheProviderGaveUp() throws Exception {
+		final PartialProvider provider = new PartialProvider();
+		open(provider, 0, 300);
+		onEdt(view::addNotify);
+		onEdt(() -> view.gotoOffset(12000));
+		paint();
+		waitForCheck();
+		final Timer timer = (Timer) field(view, "m_updateTimer");
+		assertFalse(timer.isRunning());
+		onEdt(() -> verticalScrollBar().setValue(800));
+		assertTrue(timer.isRunning());
+		onEdt(view::removeNotify);
+
+		// A running timer would keep the program alive.
+		onEdt(provider::notifyDataChanged);
+		assertFalse(timer.isRunning());
+	}
+
+	@Test
+	void theProgramKeepsControlOverUndefinedData() throws Exception {
+		open(new PartialProvider(), 0, 300);
+		onEdt(() -> {
+			view.setDefinitionStatus(DefinitionStatus.UNDEFINED);
+			verticalScrollBar().setValue(10);
+		});
+		wheel(1);
+		assertEquals(DefinitionStatus.UNDEFINED, view.getDefinitionStatus());
+	}
 }

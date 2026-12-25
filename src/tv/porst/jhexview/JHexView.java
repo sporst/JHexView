@@ -1036,6 +1036,36 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Determines whether the data provider has all visible bytes.
+	 *
+	 * @return True, if the visible bytes can be drawn. False, otherwise.
+	 */
+	private boolean hasVisibleData() {
+
+		final int bytesToDraw = getBytesToDraw();
+
+		return bytesToDraw == 0 || m_dataProvider.hasData(getFirstVisibleByte(), bytesToDraw);
+	}
+
+	/**
+	 * Asks for missing data again after the visible area or the data changed.
+	 */
+	private void checkMissingData() {
+
+		if (!m_waitingForData || m_dataProvider == null) {
+			return;
+		}
+
+		if (hasVisibleData()) {
+			showAvailableData();
+		}
+		else if (isDisplayable()) {
+			// The timer was stopped if the data provider gave up on other data.
+			m_updateTimer.start();
+		}
+	}
+
+	/**
 	 * Returns the position of the caret at a byte in the active view.
 	 *
 	 * @param offset The offset of the byte.
@@ -1556,6 +1586,8 @@ public final class JHexView extends JComponent {
 		m_firstRow = Math.max(0, Math.min(row, m_lastFirstRow));
 		m_scrollbar.setValue((int) (m_firstRow / m_rowsPerScrollStep));
 
+		checkMissingData();
+
 		repaint();
 	}
 
@@ -1817,9 +1849,7 @@ public final class JHexView extends JComponent {
 		// If the component has defined data, it can be drawn.
 		if (m_status == DefinitionStatus.DEFINED && m_dataProvider != null) {
 
-			final int bytesToDraw = getBytesToDraw();
-
-			if (bytesToDraw != 0 && !m_dataProvider.hasData(getFirstVisibleByte(), bytesToDraw)) {
+			if (!hasVisibleData()) {
 
 				// At this point the component wants to draw data but the data
 				// provider does not have the data yet. The hope is that the data
@@ -1832,7 +1862,7 @@ public final class JHexView extends JComponent {
 
 				m_waitingForData = true;
 
-				m_updateTimer = new Timer(1000, new WaitingForDataAction(getFirstVisibleByte(), bytesToDraw));
+				m_updateTimer = new Timer(1000, new WaitingForDataAction());
 				m_updateTimer.setRepeats(true);
 				m_updateTimer.start();
 
@@ -3129,6 +3159,8 @@ public final class JHexView extends JComponent {
 				// Nothing to do if the scroll bar was only adjusted to the current row.
 				if (arg0.getValue() != m_firstRow / m_rowsPerScrollStep) {
 					m_firstRow = Math.min(arg0.getValue() * m_rowsPerScrollStep, m_lastFirstRow);
+
+					checkMissingData();
 				}
 			}
 			else {
@@ -3147,6 +3179,7 @@ public final class JHexView extends JComponent {
 		public void componentResized(final ComponentEvent arg0) {
 
 			setScrollBarMaximum();
+			checkMissingData();
 		}
 
 		public void componentShown(final ComponentEvent arg0) {
@@ -3156,6 +3189,7 @@ public final class JHexView extends JComponent {
 
 			setScrollBarMaximum();
 			limitSelection();
+			checkMissingData();
 
 			repaint();
 		}
@@ -3400,7 +3434,8 @@ public final class JHexView extends JComponent {
 
 			// Mouse wheel support for scrolling
 
-			if (!isEnabled())
+			// The view is disabled while data is missing, but it must be possible to scroll away.
+			if (!isEnabled() && !(m_waitingForData && m_enabledAfterWaiting))
 			{
 				return;
 			}
@@ -3486,21 +3521,12 @@ public final class JHexView extends JComponent {
 
 		private static final long serialVersionUID = -610823391617272365L;
 
-		private final long m_offset;
-
-		private final int m_size;
-
-		private WaitingForDataAction(final long offset, final int size) {
-			m_offset = offset;
-			m_size = size;
-		}
-
 		public void actionPerformed(final ActionEvent arg0) {
 
 			if (m_dataProvider == null) {
 				((Timer) arg0.getSource()).stop();
 			}
-			else if (m_dataProvider.hasData(m_offset, m_size)) {
+			else if (hasVisibleData()) {
 
 				showAvailableData();
 			}
