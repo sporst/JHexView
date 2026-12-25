@@ -2169,4 +2169,45 @@ class JHexViewTest {
 		assertEquals(0, view.getSelectedByteCount());
 		assertEquals(30, view.getCurrentOffset());
 	}
+
+	@Test
+	void largeOffsetsDoNotCoverTheData() throws Exception {
+		open(null, 0, 300);
+		onEdt(() -> {
+			view.setAddressMode(JHexView.AddressMode.BIT32);
+			view.setBaseAddress(0x89ABCDE0L);
+		});
+		final BufferedImage expected = paint();
+		onEdt(() -> view.setBaseAddress(0x7123456789ABCDE0L));
+		assertArrayEquals(pixels(expected, 0, 780), pixels(paint(), 0, 780));
+	}
+
+	@Test
+	void listenersAreNotifiedIfTheLastFlippedColumnGrows() throws Exception {
+		final byte[][] bytes = { new byte[2] };
+		final class Growing extends AbstractDataProvider {
+			@Override
+			public byte[] getData(final long offset, final int length) {
+				return new byte[length];
+			}
+
+			@Override
+			public long getDataLength() {
+				return bytes[0].length;
+			}
+		}
+		final Growing provider = new Growing();
+		open(provider, 0, 300);
+		final List<Long> offsets = new ArrayList<Long>();
+		onEdt(() -> {
+			view.setBytesPerColumn(4);
+			view.setFlipBytes(true);
+			view.addHexListener((offset, byteCount) -> offsets.add(offset));
+			provider.notifyDataChanged();
+			bytes[0] = new byte[4];
+			provider.notifyDataChanged();
+		});
+		assertEquals(3, view.getCurrentOffset());
+		assertEquals(Arrays.asList(3L), offsets);
+	}
 }

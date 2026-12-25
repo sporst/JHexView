@@ -315,6 +315,11 @@ public final class JHexView extends JComponent {
 	private Timer m_updateTimer;
 
 	/**
+	 * Size of the data when the listeners were notified the last time.
+	 */
+	private long m_notifiedDataLength = 0;
+
+	/**
 	 * Flag that indicates whether the component is undefined only because the
 	 * data provider did not have the data yet.
 	 */
@@ -909,14 +914,13 @@ public final class JHexView extends JComponent {
 
 		final int bytesToDraw = getMaximumVisibleBytes();
 
-		final String formatString = isAddressMode64() ? "%016X" : "%08X";
-
 		// Iterate over the data and print the offsets
 		for (int i = 0; i < bytesToDraw; i += m_bytesPerRow) {
 
 			final long address = m_baseAddress + m_firstRow * m_bytesPerRow + i;
 
-			final String offsetString = String.format(formatString, address);
+			// Offsets must not be wider than their column.
+			final String offsetString = isAddressMode64() ? String.format("%016X", address) : String.format("%08X", (int) address);
 			final int currentRow = i / m_bytesPerRow;
 
 			drawCharacters(g, offsetString, x, m_paddingTop + currentRow * m_rowHeight);
@@ -1682,6 +1686,8 @@ public final class JHexView extends JComponent {
 	 * Notifies the listeners about the current caret and selection.
 	 */
 	private void notifySelectionChanged() {
+
+		m_notifiedDataLength = m_dataProvider == null ? 0 : m_dataProvider.getDataLength();
 
 		final long offset = getFirstSelectedOffset();
 		final long byteCount = getSelectedByteCount();
@@ -3256,6 +3262,12 @@ public final class JHexView extends JComponent {
 
 			setScrollBarMaximum();
 			limitSelection();
+
+			// The size of the last column determines how its bytes are flipped.
+			if (m_flipBytes && m_dataProvider != null && m_dataProvider.getDataLength() != m_notifiedDataLength) {
+				notifyColumnsChanged();
+			}
+
 			checkMissingData();
 
 			repaint();
@@ -3632,7 +3644,7 @@ public final class JHexView extends JComponent {
 		/** Offsets with 8 digits if all visible offsets fit, otherwise with 16 digits. */
 		AUTO,
 
-		/** Offsets with 8 digits. */
+		/** Offsets with 8 digits. Only the last 8 digits of larger offsets are shown. */
 		BIT32,
 
 		/** Offsets with 16 digits. */
