@@ -892,6 +892,17 @@ public final class JHexView extends JComponent {
 		}
 	}
 
+	/**
+	 * Checks the level of a colored range.
+	 *
+	 * @param level The level to check.
+	 */
+	private void checkLevel(final int level) {
+		if (level < 0 || level >= m_coloredRanges.length) {
+			throw new IllegalArgumentException("Error: Invalid level");
+		}
+	}
+
 	private ColoredRange findColoredRange(final long currentOffset) {
 
 		for (final ColoredRangeManager element : m_coloredRanges) {
@@ -1862,6 +1873,21 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Colorizes a range of bytes on level 0, which is shown on top of all other
+	 * levels. Use the levels only if ranges overlap.
+	 *
+	 * @param offset The start offset of the byte range, including the base address.
+	 * @param size The number of bytes in the range.
+	 * @param color The text color or null to keep the default.
+	 * @param bgcolor The background color or null to keep the default.
+	 *
+	 * @throws IllegalArgumentException Thrown if offset is negative or size is not positive.
+	 */
+	public void colorize(final long offset, final long size, final Color color, final Color bgcolor) {
+		colorize(0, offset, size, color, bgcolor);
+	}
+
+	/**
 	 * Colorizes a range of bytes in special colors. To keep the default text or
 	 * background color, it is possible to pass null as these colors.
 	 *
@@ -1883,9 +1909,7 @@ public final class JHexView extends JComponent {
 			throw new IllegalArgumentException("Error: Size must be positive");
 		}
 
-		if (level < 0 || level >= m_coloredRanges.length) {
-			throw new IllegalArgumentException("Error: Invalid level");
-		}
+		checkLevel(level);
 
 		m_coloredRanges[level].addRange(new ColoredRange(offset, size, color, bgcolor));
 
@@ -2882,6 +2906,18 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Removes special colorization from a range of bytes on level 0.
+	 *
+	 * @param offset The start offset of the byte range, including the base address.
+	 * @param size The number of bytes in the byte range.
+	 *
+	 * @throws IllegalArgumentException Thrown if offset is negative or size is not positive.
+	 */
+	public void uncolorize(final long offset, final long size) {
+		uncolorize(0, offset, size);
+	}
+
+	/**
 	 * Removes special colorization from a range of bytes.
 	 *
 	 * @param level The level to remove the colors from, from 0 to 9. Other levels do not change.
@@ -2900,9 +2936,7 @@ public final class JHexView extends JComponent {
 			throw new IllegalArgumentException("Error: Size must be positive");
 		}
 
-		if (level < 0 || level >= m_coloredRanges.length) {
-			throw new IllegalArgumentException("Error: Invalid level");
-		}
+		checkLevel(level);
 
 		m_coloredRanges[level].removeRange(offset, size);
 
@@ -2925,8 +2959,12 @@ public final class JHexView extends JComponent {
 	 * Removes all special range colorizations from one level.
 	 *
 	 * @param level The level to clear, from 0 to 9.
+	 *
+	 * @throws IllegalArgumentException Thrown if the level is invalid.
 	 */
 	public void uncolorizeAll(final int level) {
+
+		checkLevel(level);
 
 		m_coloredRanges[level].clear();
 

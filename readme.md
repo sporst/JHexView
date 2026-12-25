@@ -65,7 +65,7 @@ public class Example {
 			hexView.setData(data);
 
 			// Highlight the first four bytes.
-			hexView.colorize(0, 0, 4, Color.BLACK, Color.ORANGE);
+			hexView.colorize(0, 4, Color.BLACK, Color.ORANGE);
 
 			final JFrame frame = new JFrame("JHexView");
 			frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -143,7 +143,14 @@ public final class FileDataProvider implements IDataProvider {
 
 ### Coloring
 
-`colorize()` colors a fixed range. The first argument is a level from 0 to 9; if ranges overlap, the lowest level wins.
+`colorize()` colors a fixed range, and `uncolorize()` removes the colors:
+
+```java
+hexView.colorize(offset, size, Color.BLACK, Color.ORANGE);
+hexView.uncolorize(offset, size);
+```
+
+If ranges overlap, pass a level from 0 to 9 as the first argument. The lowest level is shown on top.
 
 To color bytes by their value or offset, set a rule. It returns `null` for bytes that keep the default colors:
 

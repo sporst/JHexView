@@ -1672,4 +1672,31 @@ class JHexViewTest {
 		onEdt(provider::notifyDataChanged);
 		assertTrue(hasLongOffsets(hexViewWidth));
 	}
+
+	@Test
+	void rangesAreColoredOnLevelZeroByDefault() throws Exception {
+		open(new Provider(new byte[16]), 0, 100);
+		onEdt(() -> {
+			view.colorize(1, 0, 16, null, Color.PINK);
+			view.colorize(0, 16, null, Color.CYAN);
+		});
+		BufferedImage image = paint();
+		assertTrue(count(image, Color.CYAN) > 0);
+		assertEquals(0, count(image, Color.PINK));
+
+		onEdt(() -> view.uncolorize(0, 16));
+		image = paint();
+		assertEquals(0, count(image, Color.CYAN));
+		assertTrue(count(image, Color.PINK) > 0);
+	}
+
+	@Test
+	void invalidLevelsAreRejected() throws Exception {
+		open(new Provider(new byte[16]), 0, 100);
+		for (final int level : new int[] { -1, 10 }) {
+			assertThrows(IllegalArgumentException.class, () -> view.colorize(level, 0, 1, null, null));
+			assertThrows(IllegalArgumentException.class, () -> view.uncolorize(level, 0, 1));
+			assertThrows(IllegalArgumentException.class, () -> view.uncolorizeAll(level));
+		}
+	}
 }
