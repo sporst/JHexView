@@ -1,6 +1,8 @@
 package tv.porst.jhexview;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
@@ -11,7 +13,7 @@ class ColoredRangeManagerTest {
 
 	private final ColoredRangeManager manager = new ColoredRangeManager();
 
-	private void add(final long start, final int size) {
+	private void add(final long start, final long size) {
 		manager.addRange(new ColoredRange(start, size, Color.RED, Color.BLUE));
 	}
 
@@ -70,6 +72,28 @@ class ColoredRangeManagerTest {
 		add(14, 4);
 		manager.removeRange(4, 12);
 		assertEquals("..##............##............", coverage());
+	}
+
+	@Test
+	void supportsRangesLargerThanAnInt() {
+		add(10, 5000000000L);
+		assertEquals(expected(10, 30), coverage());
+		assertNotNull(manager.findRangeWith(5000000009L));
+		assertNull(manager.findRangeWith(5000000010L));
+
+		manager.removeRange(15, 4000000000L);
+		assertEquals(expected(10, 15), coverage());
+		assertNull(manager.findRangeWith(4000000014L));
+		assertNotNull(manager.findRangeWith(4000000015L));
+		assertNotNull(manager.findRangeWith(5000000009L));
+	}
+
+	@Test
+	void rangesCanReachBehindTheLargestOffset() {
+		add(10, Long.MAX_VALUE);
+		assertEquals(expected(10, 30), coverage());
+		manager.removeRange(20, Long.MAX_VALUE);
+		assertEquals(expected(10, 20), coverage());
 	}
 
 	@Test

@@ -608,7 +608,7 @@ public final class JHexView extends JComponent {
 
 			x += characterWidth;
 
-			if (range != null && range.getStart() + range.getSize() <= currentOffset) {
+			if (range != null && !range.containsOffset(currentOffset)) {
 
 				range = findColoredRange(currentOffset);
 
@@ -1802,7 +1802,7 @@ public final class JHexView extends JComponent {
 	 *
 	 * @throws IllegalArgumentException Thrown if offset is negative or size is not positive.
 	 */
-	public void colorize(final int level, final long offset, final int size, final Color color, final Color bgcolor) {
+	public void colorize(final int level, final long offset, final long size, final Color color, final Color bgcolor) {
 
 		if (offset < 0) {
 			throw new IllegalArgumentException("Error: Offset can't be negative");
@@ -2634,7 +2634,7 @@ public final class JHexView extends JComponent {
 	 *
 	 * @throws IllegalArgumentException Thrown if offset is negative or size is not positive.
 	 */
-	public void uncolorize(final int level, final long offset, final int size) {
+	public void uncolorize(final int level, final long offset, final long size) {
 
 		if (offset < 0) {
 			throw new IllegalArgumentException("Error: Offset can't be negative");

@@ -8,11 +8,11 @@ public class ColoredRange implements Comparable<ColoredRange> {
 
 	private final long start;
 
-	private final int size;
+	private final long size;
 
 	private final Color bgcolor;
 
-	public ColoredRange(final long start, final int size, final Color fcolor,
+	public ColoredRange(final long start, final long size, final Color fcolor,
 			final Color bgcolor) {
 
 		this.start = start;
@@ -27,7 +27,7 @@ public class ColoredRange implements Comparable<ColoredRange> {
 	}
 
 	public boolean containsOffset(final long offset) {
-		return offset >= start && offset < start + size;
+		return offset >= start && offset - start < size;
 	}
 
 	public Color getBackgroundColor() {
@@ -38,7 +38,7 @@ public class ColoredRange implements Comparable<ColoredRange> {
 		return fcolor;
 	}
 
-	public int getSize() {
+	public long getSize() {
 		return size;
 	}
 
