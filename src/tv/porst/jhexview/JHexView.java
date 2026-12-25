@@ -230,7 +230,7 @@ public final class JHexView extends JComponent {
 	/**
 	 * Blinking caret of the component.
 	 */
-	private final JCaret m_caret = new JCaret();
+	private JCaret m_caret = new JCaret();
 
 	/**
 	 * Left-padding of the hex view in pixels.
@@ -391,6 +391,9 @@ public final class JHexView extends JComponent {
 
 		// Set the initial font
 		setFont(m_font);
+
+		// The caret only blinks while the component is part of a window.
+		m_caret.stop();
 
 		initListeners();
 
@@ -1805,6 +1808,42 @@ public final class JHexView extends JComponent {
 		if (m_updateTimer != null) {
 			m_updateTimer.stop();
 		}
+	}
+
+	/**
+	 * Starts the timers when the component becomes part of a window.
+	 */
+	@Override
+	public void addNotify() {
+
+		super.addNotify();
+
+		// A stopped caret can't be started again.
+		m_caret.removeListener(m_listener);
+		m_caret.stop();
+
+		m_caret = new JCaret();
+		m_caret.addCaretListener(m_listener);
+
+		if (m_waitingForData && m_updateTimer != null) {
+			m_updateTimer.start();
+		}
+	}
+
+	/**
+	 * Stops the timers when the component is removed from its window or the
+	 * window is disposed. Running timers would keep the program alive.
+	 */
+	@Override
+	public void removeNotify() {
+
+		m_caret.stop();
+
+		if (m_updateTimer != null) {
+			m_updateTimer.stop();
+		}
+
+		super.removeNotify();
 	}
 
 	/**

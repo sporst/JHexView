@@ -14,6 +14,7 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -22,6 +23,7 @@ import java.util.Set;
 
 import javax.swing.JScrollBar;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -1268,5 +1270,51 @@ class JHexViewTest {
 		assertEquals(4, view.getSelectionLength());
 		assertEquals(0x1000, rightClick(asciiX(0)));
 		assertEquals(0, view.getSelectionLength());
+	}
+
+	private static Object field(final Object object, final String name) throws Exception {
+		final Field field = object.getClass().getDeclaredField(name);
+		field.setAccessible(true);
+		return field.get(object);
+	}
+
+	private boolean isCaretBlinking() throws Exception {
+		return ((Timer) field(field(view, "m_caret"), "m_caretTimer")).isRunning();
+	}
+
+	@Test
+	void theCaretOnlyBlinksInsideAWindow() throws Exception {
+		// Running timers keep the program alive after its windows are closed.
+		open(new Provider(0, new byte[16]), 0, 100);
+		assertFalse(isCaretBlinking());
+		for (int i = 0; i < 2; i++) {
+			onEdt(view::addNotify);
+			assertTrue(isCaretBlinking());
+			onEdt(view::removeNotify);
+			assertFalse(isCaretBlinking());
+		}
+	}
+
+	@Test
+	void waitingForDataPausesOutsideOfAWindow() throws Exception {
+		open(new Provider(0, new byte[16]) {
+			@Override
+			public boolean hasData(final long start, final int size) {
+				return false;
+			}
+
+			@Override
+			public boolean keepTrying() {
+				return true;
+			}
+		}, 0, 100);
+		final Timer timer = (Timer) field(view, "m_updateTimer");
+		assertTrue(timer.isRunning());
+		onEdt(view::addNotify);
+		onEdt(view::removeNotify);
+		assertFalse(timer.isRunning());
+		onEdt(view::addNotify);
+		assertTrue(timer.isRunning());
+		onEdt(view::removeNotify);
 	}
 }
