@@ -13,8 +13,6 @@ import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 
 import tv.porst.jhexview.JHexView;
-import tv.porst.jhexview.JHexView.DefinitionStatus;
-import tv.porst.jhexview.SimpleDataProvider;
 
 /**
  * Sample application that demonstrates a minimal use of the JHexView component.
@@ -48,9 +46,7 @@ public final class Main {
 					final File file = chooser.getSelectedFile();
 
 					try {
-						hexView.setData(new SimpleDataProvider(readFile(file)));
-						hexView.setDefinitionStatus(DefinitionStatus.DEFINED);
-						hexView.setEnabled(true);
+						hexView.setData(readFile(file));
 					} catch (final IOException e) {
 						// TODO Auto-generated catch block
 						e.printStackTrace();

@@ -7,7 +7,8 @@ package tv.porst.jhexview;
  * implemented to show fixed data that can't be edited. Extend
  * {@link AbstractDataProvider} if the data can change while it is shown.
  *
- * All offsets include the base address of the hex view.
+ * The offset of the first byte is always 0. The base address of the hex view
+ * is not part of the offsets.
  */
 public interface IDataProvider {
 

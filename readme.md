@@ -54,8 +54,6 @@ import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 
 import tv.porst.jhexview.JHexView;
-import tv.porst.jhexview.JHexView.DefinitionStatus;
-import tv.porst.jhexview.SimpleDataProvider;
 
 public class Example {
 
@@ -64,9 +62,7 @@ public class Example {
 
 		SwingUtilities.invokeLater(() -> {
 			final JHexView hexView = new JHexView();
-			hexView.setData(new SimpleDataProvider(data));
-			hexView.setDefinitionStatus(DefinitionStatus.DEFINED);
-			hexView.setEnabled(true);
+			hexView.setData(data);
 
 			// Highlight the first four bytes.
 			hexView.colorize(0, 0, 4, Color.BLACK, Color.ORANGE);
@@ -81,18 +77,27 @@ public class Example {
 }
 ```
 
-The view shows `??` instead of data until its definition status is `DEFINED`, and it ignores input until it is enabled.
+The view works directly on the array you pass in, so edits made in the view change that array. Pass a copy to keep the original.
 
-`SimpleDataProvider` works directly on the array you pass in, so edits made in the view change that array. Pass a copy to keep the original. To change the data from your program, call `setData()` on the provider, which also updates the view.
+To change the data from your program, use a `SimpleDataProvider`. Its `setData()` method also updates the view:
+
+```java
+final SimpleDataProvider provider = new SimpleDataProvider(data);
+hexView.setData(provider);
+provider.setData(0x10, new byte[] { 1, 2, 3 });
+```
+
+If the data is not valid at the moment, for example while a debugged program is running, `hexView.setDefinitionStatus(DefinitionStatus.UNDEFINED)` shows `??` instead. `hexView.setEnabled(false)` grays out the data and ignores input.
 
 ### Base address
 
-Give the view and the data provider the same address:
+Pass the offset of the first byte if it is not 0:
 
 ```java
-hexView.setBaseAddress(0x400000);
-hexView.setData(new SimpleDataProvider(data, 0x400000));
+hexView.setData(data, 0x400000);
 ```
+
+For custom data providers, call `hexView.setBaseAddress()`. The offsets passed to a data provider always start at 0.
 
 ### Custom data providers
 

@@ -34,27 +34,24 @@ import tv.porst.jhexview.JHexView.DefinitionStatus;
 
 class JHexViewTest {
 
-	/** Data that starts at a base address and is generated or stored. */
+	/** Data that is generated or stored. */
 	private static class Provider implements IDataProvider {
-		final long base;
 		final byte[] bytes;
 		final long length;
 
-		Provider(final long base, final byte[] bytes) {
-			this.base = base;
+		Provider(final byte[] bytes) {
 			this.bytes = bytes;
 			this.length = bytes.length;
 		}
 
 		/** Zero-filled data that is not held in memory. */
 		Provider(final long length) {
-			this.base = 0;
 			this.bytes = null;
 			this.length = length;
 		}
 
 		private void check(final long offset, final int size) {
-			if (offset < base || offset + size > base + length) {
+			if (offset < 0 || offset + size > length) {
 				throw new IndexOutOfBoundsException(offset + "+" + size);
 			}
 		}
@@ -68,7 +65,7 @@ class JHexViewTest {
 			if (bytes == null) {
 				return new byte[size];
 			}
-			final int start = (int) (offset - base);
+			final int start = (int) offset;
 			return Arrays.copyOfRange(bytes, start, start + size);
 		}
 
@@ -90,7 +87,7 @@ class JHexViewTest {
 
 		public void setData(final long offset, final byte[] data) {
 			check(offset, data.length);
-			System.arraycopy(data, 0, bytes, (int) (offset - base), data.length);
+			System.arraycopy(data, 0, bytes, (int) offset, data.length);
 		}
 	}
 
@@ -122,8 +119,6 @@ class JHexViewTest {
 			view.doLayout();
 			if (provider != null) {
 				view.setData(provider);
-				view.setDefinitionStatus(DefinitionStatus.DEFINED);
-				view.setEnabled(true);
 			}
 		});
 		onEdt(() -> { }); // Let the resize event arrive.
@@ -170,7 +165,7 @@ class JHexViewTest {
 
 	@Test
 	void selectionOffsetsIncludeTheBaseAddress() throws Exception {
-		open(new Provider(0x1000, new byte[64]), 0x1000, 300);
+		open(new Provider(new byte[64]), 0x1000, 300);
 		onEdt(() -> {
 			view.setSelection(0x1002, 2);
 		});
@@ -180,7 +175,7 @@ class JHexViewTest {
 
 	@Test
 	void typingHexDigitsWorksWithAnOddBaseAddress() throws Exception {
-		final Provider provider = new Provider(1, new byte[4]);
+		final Provider provider = new Provider(new byte[4]);
 		open(provider, 1, 300);
 		type('A');
 		type('5');
@@ -189,7 +184,7 @@ class JHexViewTest {
 
 	@Test
 	void typingAtTheEndIsIgnored() throws Exception {
-		final Provider provider = new Provider(0, new byte[2]);
+		final Provider provider = new Provider(new byte[2]);
 		open(provider, 0, 300);
 		onEdt(() -> view.setCurrentOffset(2));
 		type('A');
@@ -198,7 +193,7 @@ class JHexViewTest {
 
 	@Test
 	void flippedViewDrawsAScrolledIncompleteColumn() throws Exception {
-		open(new Provider(0, new byte[16 * 40 + 1]), 0, 150);
+		open(new Provider(new byte[16 * 40 + 1]), 0, 150);
 		onEdt(() -> {
 			view.setFlipBytes(true);
 			view.setCurrentOffset(16 * 40);
@@ -209,7 +204,7 @@ class JHexViewTest {
 
 	@Test
 	void theLastRowCanBeReached() throws Exception {
-		open(new Provider(0, new byte[16 * 40 + 1]), 0, 150);
+		open(new Provider(new byte[16 * 40 + 1]), 0, 150);
 		onEdt(() -> view.setCurrentOffset(16 * 40));
 		assertEquals(view.getLastOffset(), view.getFirstVisibleOffset() + view.getVisibleBytes());
 	}
@@ -217,7 +212,7 @@ class JHexViewTest {
 	@Test
 	void flippedIncompleteColumnIsReversed() throws Exception {
 		// Flipping 1,2,3 has to look like an unflipped 3,2,1.
-		open(new Provider(0, new byte[] { 1, 2, 3 }), 0, 100);
+		open(new Provider(new byte[] { 1, 2, 3 }), 0, 100);
 		onEdt(() -> {
 			view.setBytesPerColumn(4);
 			view.setFlipBytes(true);
@@ -225,14 +220,14 @@ class JHexViewTest {
 		final int width = view.getHexViewWidth();
 		final int[] flipped = pixels(paint(), 80, width);
 		onEdt(view::dispose);
-		open(new Provider(0, new byte[] { 3, 2, 1 }), 0, 100);
+		open(new Provider(new byte[] { 3, 2, 1 }), 0, 100);
 		onEdt(() -> view.setBytesPerColumn(4));
 		assertArrayEquals(pixels(paint(), 80, width), flipped);
 	}
 
 	@Test
 	void editingAFlippedIncompleteColumnStaysInBounds() throws Exception {
-		final Provider provider = new Provider(0, new byte[3]);
+		final Provider provider = new Provider(new byte[3]);
 		open(provider, 0, 300);
 		onEdt(() -> {
 			view.setBytesPerColumn(4);
@@ -255,13 +250,13 @@ class JHexViewTest {
 		// 0x80 is a control character and has to be drawn as a dot.
 		final byte[] high = new byte[16];
 		Arrays.fill(high, (byte) 0x80);
-		open(new Provider(0, high), 0, 100);
+		open(new Provider(high), 0, 100);
 		final int x = 100 + view.getHexViewWidth() + 5;
 		final int[] actual = pixels(paint(), x, 200);
 		onEdt(view::dispose);
 		final byte[] dots = new byte[16];
 		Arrays.fill(dots, (byte) '.');
-		open(new Provider(0, dots), 0, 100);
+		open(new Provider(dots), 0, 100);
 		assertArrayEquals(pixels(paint(), x, 200), actual);
 	}
 
@@ -353,7 +348,7 @@ class JHexViewTest {
 
 	@Test
 	void changingTheRowLayoutUpdatesTheHexViewWidth() throws Exception {
-		open(new Provider(0, new byte[64]), 0, 300);
+		open(new Provider(new byte[64]), 0, 300);
 		final int before = view.getHexViewWidth();
 		onEdt(() -> view.setBytesPerRow(32));
 		final int wide = view.getHexViewWidth();
@@ -364,7 +359,7 @@ class JHexViewTest {
 
 	@Test
 	void nullRangeColorsKeepTheDefaults() throws Exception {
-		open(new Provider(0, new byte[16]), 0, 100);
+		open(new Provider(new byte[16]), 0, 100);
 		final int[] plain = pixels(paint(), 0, 780);
 		onEdt(() -> view.colorize(0, 0, 16, null, null));
 		assertArrayEquals(plain, pixels(paint(), 0, 780));
@@ -372,7 +367,7 @@ class JHexViewTest {
 
 	@Test
 	void nullColormapForegroundKeepsTheTextVisible() throws Exception {
-		open(new Provider(0, new byte[16]), 0, 100);
+		open(new Provider(new byte[16]), 0, 100);
 		onEdt(() -> {
 			view.setFontColorHexView1(Color.MAGENTA);
 			view.setFontColorHexView2(Color.MAGENTA);
@@ -406,7 +401,7 @@ class JHexViewTest {
 
 	@Test
 	void textIsSmooth() throws Exception {
-		open(new Provider(0, new byte[64]), 0, 100);
+		open(new Provider(new byte[64]), 0, 100);
 		final BufferedImage image = paint();
 
 		// The edges of smooth characters are blended with the background.
@@ -421,7 +416,7 @@ class JHexViewTest {
 
 	@Test
 	void textIsDrawnAtTheResolutionOfAScaledScreen() throws Exception {
-		open(new Provider(0, new byte[64]), 0, 100);
+		open(new Provider(new byte[64]), 0, 100);
 		final int width = 100 + view.getHexViewWidth();
 		final int height = 70;
 		final BufferedImage image = new BufferedImage(2 * width, 2 * height, BufferedImage.TYPE_INT_RGB);
@@ -445,7 +440,7 @@ class JHexViewTest {
 	@Test
 	void typingHexDigitsReplacesTheStartOfTheSelection() throws Exception {
 		for (final int[] selection : new int[][] { { 2, 5 }, { 7, -5 }, { 2, 6 } }) {
-			final Provider provider = new Provider(0, new byte[4]);
+			final Provider provider = new Provider(new byte[4]);
 			open(provider, 0, 300);
 			onEdt(() -> {
 				view.setCurrentOffset(selection[0] / 2);
@@ -464,7 +459,7 @@ class JHexViewTest {
 
 	@Test
 	void typingTextReplacesTheStartOfTheSelection() throws Exception {
-		final Provider provider = new Provider(0, new byte[4]);
+		final Provider provider = new Provider(new byte[4]);
 		open(provider, 0, 300);
 		press("TAB");
 		onEdt(() -> {
@@ -478,7 +473,7 @@ class JHexViewTest {
 
 	@Test
 	void typingAnInvalidDigitKeepsTheSelection() throws Exception {
-		final Provider provider = new Provider(0, new byte[4]);
+		final Provider provider = new Provider(new byte[4]);
 		open(provider, 0, 300);
 		onEdt(() -> view.setSelectionLength(4));
 		type('g');
@@ -488,7 +483,7 @@ class JHexViewTest {
 
 	@Test
 	void typingScrollsToTheStartOfTheSelection() throws Exception {
-		open(new Provider(0, new byte[16 * 100]), 0, 150);
+		open(new Provider(new byte[16 * 100]), 0, 150);
 		onEdt(() -> {
 			view.setSelectionLength(2 * 16 * 90);
 			view.getMouseWheelListeners()[0].mouseWheelMoved(new MouseWheelEvent(view, 0, 0, 0, 0, 0, 0, false,
@@ -502,21 +497,15 @@ class JHexViewTest {
 	@Test
 	void simpleDataCanBeShownAndEditedAtABaseAddress() throws Exception {
 		final byte[] bytes = new byte[64];
-		open(new SimpleDataProvider(bytes, 0x1000), 0x1000, 300);
+		open(new SimpleDataProvider(bytes), 0x1000, 300);
 		onEdt(() -> view.setCurrentOffset(0x1001));
 		type('A');
 		assertEquals((byte) 0xA0, bytes[1]);
 	}
 
 	@Test
-	void simpleDataAtTheWrongAddressIsShownAsUndefined() throws Exception {
-		open(new SimpleDataProvider(new byte[64]), 0x1000, 300);
-		assertEquals(DefinitionStatus.UNDEFINED, view.getDefinitionStatus());
-	}
-
-	@Test
 	void typingTextWithFlippedBytesChangesTheCharacterAtTheCaret() throws Exception {
-		final Provider provider = new Provider(0x1000, new byte[8]);
+		final Provider provider = new Provider(new byte[8]);
 		open(provider, 0x1000, 300);
 		onEdt(() -> {
 			view.setBytesPerColumn(4);
@@ -544,7 +533,7 @@ class JHexViewTest {
 
 	@Test
 	void draggingAboveTheTopExtendsTheSelection() throws Exception {
-		open(new Provider(0, new byte[16 * 100]), 0, 150);
+		open(new Provider(new byte[16 * 100]), 0, 150);
 		onEdt(() -> view.getMouseWheelListeners()[0].mouseWheelMoved(new MouseWheelEvent(view, 0, 0, 0, 0, 0, 0, false,
 				MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, 2)));
 		assertEquals(32, view.getFirstVisibleOffset());
@@ -569,7 +558,7 @@ class JHexViewTest {
 
 	/** Draws eight bytes in columns of four with some of them selected. */
 	private int[][] drawSelection(final byte[] bytes, final boolean flip, final boolean ascii, final int first, final int count) throws Exception {
-		open(new Provider(0x1002, bytes), 0x1002, 100);
+		open(new Provider(bytes), 0x1002, 100);
 		onEdt(() -> {
 			view.setBytesPerColumn(4);
 			view.setFlipBytes(flip);
@@ -624,7 +613,7 @@ class JHexViewTest {
 
 	@Test
 	void clickingInTheAsciiViewReportsTheClickedByteIfBytesAreFlipped() throws Exception {
-		open(new Provider(0x1000, new byte[8]), 0x1000, 300);
+		open(new Provider(new byte[8]), 0x1000, 300);
 		final List<Long> offsets = new ArrayList<Long>();
 		onEdt(() -> {
 			view.setBytesPerColumn(4);
@@ -647,7 +636,7 @@ class JHexViewTest {
 
 	/** Draws the hex view and the ASCII view in columns of four bytes. */
 	private int[][] draw(final byte[] bytes, final boolean flip, final Block setup) throws Exception {
-		open(new Provider(0x1002, bytes), 0x1002, 100);
+		open(new Provider(bytes), 0x1002, 100);
 		onEdt(() -> {
 			view.setBytesPerColumn(4);
 			view.setFlipBytes(flip);
@@ -724,7 +713,7 @@ class JHexViewTest {
 
 	@Test
 	void switchingTheViewKeepsTheCaretOnTheSameByteIfBytesAreFlipped() throws Exception {
-		open(new Provider(0x1000, new byte[8]), 0x1000, 300);
+		open(new Provider(new byte[8]), 0x1000, 300);
 		onEdt(() -> {
 			view.setBytesPerColumn(4);
 			view.setFlipBytes(true);
@@ -738,7 +727,7 @@ class JHexViewTest {
 
 	@Test
 	void switchingTheViewKeepsTheSelectedBytesIfBytesAreFlipped() throws Exception {
-		open(new Provider(0x1000, new byte[8]), 0x1000, 300);
+		open(new Provider(new byte[8]), 0x1000, 300);
 		onEdt(() -> {
 			view.setBytesPerColumn(4);
 			view.setFlipBytes(true);
@@ -771,7 +760,7 @@ class JHexViewTest {
 
 	@Test
 	void switchingToTheAsciiViewKeepsPartlySelectedBytes() throws Exception {
-		open(new Provider(0x1000, new byte[8]), 0x1000, 300);
+		open(new Provider(new byte[8]), 0x1000, 300);
 		select(3, 4);
 		press("TAB");
 		assertSelection(0x1001, 0x1004, 6);
@@ -780,7 +769,7 @@ class JHexViewTest {
 	@Test
 	void theCaretGoesToTheRequestedByteIfBytesAreFlipped() throws Exception {
 		// The last column is incomplete.
-		open(new Provider(0x1002, new byte[7]), 0x1002, 300);
+		open(new Provider(new byte[7]), 0x1002, 300);
 		onEdt(() -> {
 			view.setBytesPerColumn(4);
 			view.setFlipBytes(true);
@@ -805,7 +794,7 @@ class JHexViewTest {
 
 	@Test
 	void movingTheCaretClearsTheSelection() throws Exception {
-		open(new Provider(0x1000, new byte[8]), 0x1000, 300);
+		open(new Provider(new byte[8]), 0x1000, 300);
 		select(4, 6);
 		onEdt(() -> view.setCurrentOffset(0x1001));
 		assertEquals(0, view.getSelectionLength());
@@ -830,7 +819,7 @@ class JHexViewTest {
 
 	@Test
 	void invalidOffsetsKeepTheSelection() throws Exception {
-		open(new Provider(0x1000, new byte[8]), 0x1000, 300);
+		open(new Provider(new byte[8]), 0x1000, 300);
 		select(4, 6);
 		onEdt(() -> {
 			assertThrows(IllegalArgumentException.class, () -> view.setCurrentOffset(0x1009));
@@ -841,20 +830,20 @@ class JHexViewTest {
 
 	@Test
 	void newDataClearsTheSelection() throws Exception {
-		open(new Provider(0x1000, new byte[64]), 0x1000, 300);
+		open(new Provider(new byte[64]), 0x1000, 300);
 		select(4, 100);
-		onEdt(() -> view.setData(new Provider(0x1000, new byte[4])));
+		onEdt(() -> view.setData(new Provider(new byte[4])));
 		assertSelection(0x1000, 0x1000, 0);
 		assertEquals(0x1000, view.getCurrentOffset());
 
 		select(2, 4);
-		onEdt(() -> view.setData(null));
+		onEdt(() -> view.clearData());
 		assertSelection(0x1000, 0x1000, 0);
 	}
 
 	@Test
 	void draggingInsideTheOuterRowsDoesNotScroll() throws Exception {
-		open(new Provider(0, new byte[16 * 100]), 0, 150);
+		open(new Provider(new byte[16 * 100]), 0, 150);
 		onEdt(() -> view.getMouseWheelListeners()[0].mouseWheelMoved(new MouseWheelEvent(view, 0, 0, 0, 0, 0, 0, false,
 				MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, 2)));
 
@@ -879,7 +868,7 @@ class JHexViewTest {
 
 	@Test
 	void shortcutsDoNotChangeTheData() throws Exception {
-		final Provider provider = new Provider(0, new byte[4]);
+		final Provider provider = new Provider(new byte[4]);
 		open(provider, 0, 300);
 		for (int i = 0; i < 2; i++) {
 			type('c', KeyEvent.META_DOWN_MASK);
@@ -897,7 +886,7 @@ class JHexViewTest {
 
 	@Test
 	void charactersThatNeedModifiersCanBeTyped() throws Exception {
-		final Provider provider = new Provider(0, new byte[4]);
+		final Provider provider = new Provider(new byte[4]);
 		open(provider, 0, 300);
 		press("TAB");
 		type('A', KeyEvent.SHIFT_DOWN_MASK);
@@ -910,7 +899,7 @@ class JHexViewTest {
 
 	@Test
 	void charactersThatDoNotFitIntoAByteAreIgnored() throws Exception {
-		final Provider provider = new Provider(0, new byte[2]);
+		final Provider provider = new Provider(new byte[2]);
 		open(provider, 0, 300);
 		press("TAB");
 		onEdt(() -> view.setSelectionLength(2));
@@ -924,7 +913,7 @@ class JHexViewTest {
 
 	@Test
 	void draggingInTheAsciiViewIncludesTheCharacterUnderTheMouse() throws Exception {
-		open(new Provider(0, new byte[16 + 8]), 0, 300);
+		open(new Provider(new byte[16 + 8]), 0, 300);
 		final int row = 12;
 		final int lastRow = row + new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).getGraphics().getFontMetrics(view.getFont()).getHeight();
 
@@ -957,7 +946,7 @@ class JHexViewTest {
 
 	@Test
 	void draggingFromOutsideTheTextSelectsNothing() throws Exception {
-		open(new Provider(0, new byte[64]), 0, 300);
+		open(new Provider(new byte[64]), 0, 300);
 		mouse(MouseEvent.MOUSE_PRESSED, asciiX(5), 12);
 		mouse(MouseEvent.MOUSE_PRESSED, asciiX(20), 12);
 		mouse(MouseEvent.MOUSE_DRAGGED, asciiX(22), 12);
@@ -966,7 +955,7 @@ class JHexViewTest {
 
 	@Test
 	void typingPastTheBottomScrolls() throws Exception {
-		open(new Provider(0, new byte[16 * 100]), 0, 150);
+		open(new Provider(new byte[16 * 100]), 0, 150);
 		for (int i = 0; i < 2; i++) {
 			final long first = view.getFirstVisibleOffset();
 			final long next = first + view.getVisibleBytes();
@@ -986,7 +975,7 @@ class JHexViewTest {
 	void theCaretAndTheSelectionStayInsideShrinkingData() throws Exception {
 		final int[] size = { 64 };
 		final IDataChangedListener[] listener = new IDataChangedListener[1];
-		final Provider provider = new Provider(0, new byte[64]) {
+		final Provider provider = new Provider(new byte[64]) {
 			public long getDataLength() {
 				return size[0];
 			}
@@ -1020,7 +1009,7 @@ class JHexViewTest {
 
 	@Test
 	void changingTheBytesPerRowKeepsTheVisibleData() throws Exception {
-		open(new Provider(0, new byte[6400]), 0, 150);
+		open(new Provider(new byte[6400]), 0, 150);
 		onEdt(() -> view.gotoOffset(1600));
 		for (final int bytesPerRow : new int[] { 32, 8, 16 }) {
 			onEdt(() -> view.setBytesPerRow(bytesPerRow));
@@ -1053,7 +1042,7 @@ class JHexViewTest {
 
 	@Test
 	void resizingKeepsTheHorizontalScrollPosition() throws Exception {
-		open(new Provider(0, new byte[64]), 0, 300);
+		open(new Provider(new byte[64]), 0, 300);
 		resize(300);
 		onEdt(() -> horizontalScrollBar().setValue(20));
 		resize(301);
@@ -1062,7 +1051,7 @@ class JHexViewTest {
 
 	@Test
 	void theRightEdgeCanBeReached() throws Exception {
-		open(new Provider(0, new byte[64]), 0, 300);
+		open(new Provider(new byte[64]), 0, 300);
 		for (int width = 300; width < 310; width++) {
 			resize(width);
 			onEdt(() -> horizontalScrollBar().setValue(1000));
@@ -1073,7 +1062,7 @@ class JHexViewTest {
 
 	@Test
 	void theHorizontalScrollBarFollowsTheLayout() throws Exception {
-		open(new Provider(0, new byte[64]), 0, 300);
+		open(new Provider(new byte[64]), 0, 300);
 		resize(asciiX(16) + 25);
 		assertFalse(horizontalScrollBar().isEnabled());
 
@@ -1104,7 +1093,7 @@ class JHexViewTest {
 
 	@Test
 	void incompleteColumnsAtTheEndOfARowWork() throws Exception {
-		open(new Provider(0, new byte[64]), 0, 300);
+		open(new Provider(new byte[64]), 0, 300);
 		final int rowHeight = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).getGraphics().getFontMetrics(view.getFont()).getHeight();
 
 		// The last one has columns that are larger than a row.
@@ -1134,7 +1123,7 @@ class JHexViewTest {
 
 	@Test
 	void everythingFitsIntoThePreferredWidth() throws Exception {
-		open(new Provider(0, new byte[64]), 0, 300);
+		open(new Provider(new byte[64]), 0, 300);
 		for (final int bytesPerRow : new int[] { 8, 16, 32 }) {
 			onEdt(() -> view.setBytesPerRow(bytesPerRow));
 			resize(view.getPreferredSize().width);
@@ -1168,7 +1157,7 @@ class JHexViewTest {
 		volatile boolean loading;
 
 		LoadingProvider(final boolean loading) {
-			super(0, new byte[64]);
+			super(new byte[64]);
 			this.loading = loading;
 		}
 
@@ -1193,7 +1182,7 @@ class JHexViewTest {
 		waitForCheck(); // The provider gives up.
 		assertEquals(DefinitionStatus.UNDEFINED, view.getDefinitionStatus());
 
-		onEdt(() -> view.setData(new Provider(0, new byte[64])));
+		onEdt(() -> view.setData(new Provider(new byte[64])));
 		paint();
 		assertEquals(DefinitionStatus.DEFINED, view.getDefinitionStatus());
 		assertTrue(view.isEnabled());
@@ -1204,7 +1193,7 @@ class JHexViewTest {
 		open(new LoadingProvider(true), 0, 300);
 		onEdt(() -> {
 			view.setDefinitionStatus(DefinitionStatus.UNDEFINED);
-			view.setData(new Provider(0, new byte[64]));
+			view.setData(new Provider(new byte[64]));
 		});
 		waitForCheck();
 		assertEquals(DefinitionStatus.UNDEFINED, view.getDefinitionStatus());
@@ -1243,7 +1232,7 @@ class JHexViewTest {
 
 	@Test
 	void listenersCanBeRemovedWhileTheyAreNotified() throws Exception {
-		open(new Provider(0, new byte[64]), 0, 300);
+		open(new Provider(new byte[64]), 0, 300);
 		final List<String> calls = new ArrayList<String>();
 		final IHexViewListener once = new IHexViewListener() {
 			public void selectionChanged(final long start, final long length) {
@@ -1264,7 +1253,7 @@ class JHexViewTest {
 
 	@Test
 	void theHoverHighlightDisappearsWhenTheMouseLeaves() throws Exception {
-		open(new Provider(0, new byte[64]), 0, 300);
+		open(new Provider(new byte[64]), 0, 300);
 		resize(300); // Scrolled horizontally, the text reaches the left edge.
 		onEdt(() -> horizontalScrollBar().setValue(20));
 		final BufferedImage before = paint();
@@ -1292,7 +1281,7 @@ class JHexViewTest {
 
 	@Test
 	void rightClickingInsideTheSelectionKeepsIt() throws Exception {
-		open(new Provider(0x1000, new byte[16]), 0x1000, 300);
+		open(new Provider(new byte[16]), 0x1000, 300);
 		for (int i = 0; i < 2; i++) {
 			// Selected forwards, backwards and clicked in both views
 			select(4, 8);
@@ -1309,7 +1298,7 @@ class JHexViewTest {
 
 	@Test
 	void clickingElsewhereClearsTheSelection() throws Exception {
-		open(new Provider(0x1000, new byte[16]), 0x1000, 300);
+		open(new Provider(new byte[16]), 0x1000, 300);
 		select(4, 8);
 		assertEquals(0x1006, rightClick(hexX(12)));
 		assertSelection(0x1006, 0x1006, 0);
@@ -1328,7 +1317,7 @@ class JHexViewTest {
 
 	@Test
 	void rightClickingUsesTheHighlightedBytesIfBytesAreFlipped() throws Exception {
-		open(new Provider(0x1000, new byte[8]), 0x1000, 300);
+		open(new Provider(new byte[8]), 0x1000, 300);
 		onEdt(() -> {
 			view.setBytesPerColumn(4);
 			view.setFlipBytes(true);
@@ -1356,7 +1345,7 @@ class JHexViewTest {
 	@Test
 	void theCaretOnlyBlinksInsideAWindow() throws Exception {
 		// Running timers keep the program alive after its windows are closed.
-		open(new Provider(0, new byte[16]), 0, 100);
+		open(new Provider(new byte[16]), 0, 100);
 		assertFalse(isCaretBlinking());
 		for (int i = 0; i < 2; i++) {
 			onEdt(view::addNotify);
@@ -1368,7 +1357,7 @@ class JHexViewTest {
 
 	@Test
 	void waitingForDataPausesOutsideOfAWindow() throws Exception {
-		open(new Provider(0, new byte[16]) {
+		open(new Provider(new byte[16]) {
 			@Override
 			public boolean hasData(final long start, final int size) {
 				return false;
@@ -1428,7 +1417,7 @@ class JHexViewTest {
 
 	@Test
 	void selectionsAreCountedInBytes() throws Exception {
-		open(new Provider(0x1000, numbers(100)), 0x1000, 300);
+		open(new Provider(numbers(100)), 0x1000, 300);
 		final List<String> events = new ArrayList<String>();
 		onEdt(() -> view.addHexListener((offset, byteCount) -> events.add(Long.toHexString(offset) + "+" + byteCount)));
 
@@ -1460,7 +1449,7 @@ class JHexViewTest {
 
 	@Test
 	void invalidSelectionsAreRejected() throws Exception {
-		open(new Provider(0x1000, new byte[8]), 0x1000, 300);
+		open(new Provider(new byte[8]), 0x1000, 300);
 		onEdt(() -> {
 			view.setSelection(0x1002, 3);
 			assertThrows(IllegalArgumentException.class, () -> view.setSelection(0xFFF, 1));
@@ -1471,7 +1460,7 @@ class JHexViewTest {
 		});
 		assertSelection(0x1002, 0x1005, 6);
 		onEdt(() -> {
-			view.setData(null);
+			view.clearData();
 			assertThrows(IllegalStateException.class, () -> view.setSelection(0x1000, 0));
 		});
 		assertArrayEquals(new byte[0], view.getSelectedBytes());
@@ -1479,7 +1468,7 @@ class JHexViewTest {
 
 	@Test
 	void selectionsUseRealOffsetsIfBytesAreFlipped() throws Exception {
-		open(new Provider(0x1000, numbers(10)), 0x1000, 300);
+		open(new Provider(numbers(10)), 0x1000, 300);
 		onEdt(() -> {
 			view.setBytesPerColumn(4);
 			view.setFlipBytes(true);
@@ -1503,7 +1492,7 @@ class JHexViewTest {
 
 	@Test
 	void bytesThatAreNotNextToEachOtherCanBeSelectedIfBytesAreFlipped() throws Exception {
-		open(new Provider(0x1000, numbers(8)), 0x1000, 300);
+		open(new Provider(numbers(8)), 0x1000, 300);
 		onEdt(() -> {
 			view.setBytesPerColumn(4);
 			view.setFlipBytes(true);
@@ -1531,5 +1520,73 @@ class JHexViewTest {
 		onEdt(() -> view.setSelection(0, 5000000000L));
 		assertEquals(5000000000L, view.getSelectedByteCount());
 		assertThrows(IllegalStateException.class, view::getSelectedBytes);
+	}
+
+	@Test
+	void dataIsShownWithoutFurtherSettings() throws Exception {
+		final byte[] bytes = numbers(32);
+		onEdt(() -> {
+			view = new JHexView();
+			view.setSize(800, 300);
+			view.doLayout();
+			view.setData(bytes, 0x400000);
+		});
+		onEdt(() -> { });
+		paint();
+		assertEquals(DefinitionStatus.DEFINED, view.getDefinitionStatus());
+		assertTrue(view.isEnabled());
+		assertEquals(0x400000, view.getFirstVisibleOffset());
+		assertEquals(0x400020, view.getLastOffset());
+
+		onEdt(() -> view.gotoOffset(0x400010));
+		type('a');
+		assertEquals((byte) 0xA0, bytes[0x10]);
+		press("TAB");
+		type('x');
+		assertEquals('x', bytes[0x10]);
+
+		// The base address is kept unless a new one is passed.
+		onEdt(() -> view.setData(new byte[4]));
+		assertEquals(0x400004, view.getLastOffset());
+		onEdt(() -> {
+			assertThrows(IllegalArgumentException.class, () -> view.setData(new byte[8], -1));
+			assertThrows(NullPointerException.class, () -> view.setData((byte[]) null, 0));
+		});
+		assertEquals(0x400004, view.getLastOffset());
+	}
+
+	@Test
+	void newDataDoesNotEnableADisabledView() throws Exception {
+		onEdt(() -> {
+			view = new JHexView();
+			view.setEnabled(false);
+			view.setDefinitionStatus(DefinitionStatus.UNDEFINED);
+			view.setData(new byte[4]);
+		});
+		assertFalse(view.isEnabled());
+		assertEquals(DefinitionStatus.UNDEFINED, view.getDefinitionStatus());
+	}
+
+	@Test
+	void aViewWithoutDataIgnoresInput() throws Exception {
+		open(null, 0, 300);
+		for (int i = 0; i < 2; i++) {
+			mouse(MouseEvent.MOUSE_PRESSED, 200, 12);
+			mouse(MouseEvent.MOUSE_DRAGGED, 250, 40);
+			hover(200);
+			wheel(2);
+			type('1');
+			for (final String key : new String[] { "LEFT", "RIGHT", "UP", "DOWN", "PAGE_UP", "PAGE_DOWN", "TAB" }) {
+				press(key);
+			}
+			paint();
+			assertEquals(0, view.getCurrentOffset());
+			assertEquals(0, view.getSelectedByteCount());
+
+			onEdt(() -> {
+				view.setData(new byte[4]);
+				view.clearData();
+			});
+		}
 	}
 }

@@ -236,7 +236,7 @@ public final class JHexView extends JComponent {
 	 * Flag that determines whether the component reacts to user
 	 * input or not.
 	 */
-	private boolean m_enabled = false;
+	private boolean m_enabled = true;
 
 	/**
 	 * Color that is used to draw all text in disabled components.
@@ -277,7 +277,7 @@ public final class JHexView extends JComponent {
 	/**
 	 * Start with an undefined definition status.
 	 */
-	private DefinitionStatus m_status = DefinitionStatus.UNDEFINED;
+	private DefinitionStatus m_status = DefinitionStatus.DEFINED;
 
 	/**
 	 * The menu creator is used to create popup menus when
@@ -326,7 +326,7 @@ public final class JHexView extends JComponent {
 	/**
 	 * Determines whether the component is enabled after it waited for data.
 	 */
-	private boolean m_enabledAfterWaiting = false;
+	private boolean m_enabledAfterWaiting = true;
 
 	/**
 	 * Default internal listener that is used to handle various events.
@@ -418,9 +418,6 @@ public final class JHexView extends JComponent {
 		initScrollbar();
 
 		updateOffsetViewWidth();
-
-		// By default, this component is disabled.
-		setEnabled(false);
 	}
 
 	/**
@@ -505,7 +502,7 @@ public final class JHexView extends JComponent {
 
 		if (m_status == DefinitionStatus.DEFINED) {
 			bytesToDraw = getBytesToDraw();
-			data = m_dataProvider.getData(getFirstVisibleOffset(), bytesToDraw);
+			data = m_dataProvider.getData(getFirstVisibleByte(), bytesToDraw);
 		}
 		else {
 			bytesToDraw = getMaximumVisibleBytes();
@@ -738,7 +735,7 @@ public final class JHexView extends JComponent {
 
 		if (m_status == DefinitionStatus.DEFINED) {
 			bytesToDraw = getBytesToDraw();
-			data = m_dataProvider.getData(getFirstVisibleOffset(), bytesToDraw);
+			data = m_dataProvider.getData(getFirstVisibleByte(), bytesToDraw);
 		}
 		else {
 			bytesToDraw = getMaximumVisibleBytes();
@@ -1756,7 +1753,7 @@ public final class JHexView extends JComponent {
 
 			final int bytesToDraw = getBytesToDraw();
 
-			if (bytesToDraw != 0 && !m_dataProvider.hasData(getFirstVisibleOffset(), bytesToDraw)) {
+			if (bytesToDraw != 0 && !m_dataProvider.hasData(getFirstVisibleByte(), bytesToDraw)) {
 
 				// At this point the component wants to draw data but the data
 				// provider does not have the data yet. The hope is that the data
@@ -1769,7 +1766,7 @@ public final class JHexView extends JComponent {
 
 				m_waitingForData = true;
 
-				m_updateTimer = new Timer(1000, new WaitingForDataAction(getFirstVisibleOffset(), bytesToDraw));
+				m_updateTimer = new Timer(1000, new WaitingForDataAction(getFirstVisibleByte(), bytesToDraw));
 				m_updateTimer.setRepeats(true);
 				m_updateTimer.start();
 
@@ -1808,6 +1805,13 @@ public final class JHexView extends JComponent {
 		if (!m_listeners.contains(listener)) {
 			m_listeners.add(listener);
 		}
+	}
+
+	/**
+	 * Removes the data from the view.
+	 */
+	public void clearData() {
+		setData((IDataProvider) null);
 	}
 
 	/**
@@ -2160,13 +2164,11 @@ public final class JHexView extends JComponent {
 			throw new IllegalStateException("Error: The selection is too large");
 		}
 
-		final long offset = m_baseAddress + range[0];
-
-		if (!m_dataProvider.hasData(offset, (int) size)) {
+		if (!m_dataProvider.hasData(range[0], (int) size)) {
 			throw new IllegalStateException("Error: The selected data is not available");
 		}
 
-		final byte[] data = m_dataProvider.getData(offset, (int) size);
+		final byte[] data = m_dataProvider.getData(range[0], (int) size);
 
 		final byte[] selected = new byte[(int) getSelectedByteCount()];
 
@@ -2179,7 +2181,7 @@ public final class JHexView extends JComponent {
 
 		for (int i = 0; i < size; i++) {
 			// The ASCII view shows every byte at its real offset.
-			if (isSelectedOffset(offset + i, Views.ASCII_VIEW)) {
+			if (isSelectedOffset(m_baseAddress + range[0] + i, Views.ASCII_VIEW)) {
 				selected[count++] = data[i];
 			}
 		}
@@ -2356,9 +2358,9 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
-	 * Sets the current base address.
+	 * Sets the offset of the first byte. Data providers do not need to know it.
 	 *
-	 * @param baseAddress The current base address.
+	 * @param baseAddress The new base address.
 	 *
 	 * @throws IllegalArgumentException Thrown if the new base address is negative.
 	 */
@@ -2484,12 +2486,40 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Shows the bytes of an array. Edits change the array. The base address stays
+	 * the same.
+	 *
+	 * @param data The data to show.
+	 *
+	 * @throws NullPointerException Thrown if the data is null.
+	 */
+	public void setData(final byte[] data) {
+		setData(new SimpleDataProvider(data));
+	}
+
+	/**
+	 * Shows the bytes of an array. Edits change the array.
+	 *
+	 * @param data The data to show.
+	 * @param baseAddress The offset of the first byte.
+	 *
+	 * @throws NullPointerException Thrown if the data is null.
+	 * @throws IllegalArgumentException Thrown if the base address is negative.
+	 */
+	public void setData(final byte[] data, final long baseAddress) {
+
+		final IDataProvider provider = new SimpleDataProvider(data);
+
+		setBaseAddress(baseAddress);
+		setData(provider);
+	}
+
+	/**
 	 * Sets the current data provider.
 	 *
-	 * It is valid to pass null as the new data provider. This clears the display.
 	 * The caret moves to the start of the data and the selection is cleared.
 	 *
-	 * @param data The new data provider.
+	 * @param data The new data provider or null to show nothing.
 	 */
 	public void setData(final IDataProvider data) {
 
@@ -2950,13 +2980,11 @@ public final class JHexView extends JComponent {
 			moveCaretForEdit(pos);
 
 			// Unlike in the hex view, bytes are never flipped in the ASCII view.
-			final long offset = m_baseAddress + pos / 2;
-
-			final byte[] data = m_dataProvider.getData(offset, 1);
+			final byte[] data = m_dataProvider.getData(pos / 2, 1);
 
 			data[0] = (byte) arg0.getKeyChar();
 
-			m_dataProvider.setData(offset, data);
+			m_dataProvider.setData(pos / 2, data);
 
 			setSelectionStart(getSelectionStart() + 2);
 			scrollToCaret();
@@ -2978,7 +3006,9 @@ public final class JHexView extends JComponent {
 
 			moveCaretForEdit(pos);
 
-			final byte[] data = m_dataProvider.getData(getCurrentOffset(), 1);
+			final long dataPosition = getCurrentOffset() - m_baseAddress;
+
+			final byte[] data = m_dataProvider.getData(dataPosition, 1);
 
 			if (pos % 2 == 0) {
 				data[0] = (byte) (data[0] & 0x0F | value << 4);
@@ -2987,7 +3017,7 @@ public final class JHexView extends JComponent {
 				data[0] = (byte) (data[0] & 0xF0 | value);
 			}
 
-			m_dataProvider.setData(getCurrentOffset(), data);
+			m_dataProvider.setData(dataPosition, data);
 
 			setSelectionStart(getSelectionStart() + 1);
 			scrollToCaret();
