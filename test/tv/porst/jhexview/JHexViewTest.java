@@ -1975,4 +1975,69 @@ class JHexViewTest {
 			assertTrue(colors.size() > 1, "x " + x);
 		}
 	}
+
+	@Test
+	void listenersAreNotifiedIfTheOffsetsChange() throws Exception {
+		open(new Provider(new byte[64]), 0, 300);
+		final List<String> events = new ArrayList<String>();
+		onEdt(() -> {
+			view.addHexListener((offset, byteCount) -> {
+				assertEquals(view.getFirstSelectedOffset(), offset);
+				events.add(offset + "+" + byteCount);
+			});
+			view.setBytesPerColumn(4);
+			assertEquals(new ArrayList<String>(), events);
+			view.setFlipBytes(true);
+			view.setBytesPerColumn(8);
+			view.setBytesPerRow(6);
+			view.setBaseAddress(0x1000);
+			view.setBaseAddress(0x1000);
+		});
+		assertEquals(Arrays.asList("3+0", "7+0", "5+0", "4101+0"), events);
+
+		// Setting data with a base address is a single change.
+		events.clear();
+		onEdt(() -> view.setData(new byte[64], 0x2000));
+		assertEquals(Arrays.asList("8197+0"), events);
+	}
+
+	@Test
+	void listenersCanGoToAnOffsetWhenDataIsSet() throws Exception {
+		open(new Provider(new byte[64]), 0, 300);
+		final boolean[] done = new boolean[1];
+		onEdt(() -> {
+			view.addHexListener((offset, byteCount) -> {
+				if (!done[0]) {
+					done[0] = true;
+					view.gotoOffset(5000);
+				}
+			});
+			view.setData(new byte[10000]);
+		});
+		assertEquals(5000, view.getCurrentOffset());
+		assertTrue(view.getFirstVisibleOffset() <= 5000 && 5000 < view.getFirstVisibleOffset() + view.getVisibleBytes());
+	}
+
+	@Test
+	void aViewWithoutDataHasNoVisibleBytes() throws Exception {
+		open(null, 0x1000, 300);
+		assertEquals(0, view.getVisibleBytes());
+		assertEquals(0x1000, view.getLastOffset());
+	}
+
+	@Test
+	void theNumberOfVisibleBytesIsNeverNegative() throws Exception {
+		for (int height = 0; height < 60; height += 5) {
+			open(new Provider(new byte[100]), 0, 300);
+			final int newHeight = height;
+			onEdt(() -> {
+				view.setSize(800, newHeight);
+				view.doLayout();
+			});
+			onEdt(() -> { });
+			onEdt(() -> verticalScrollBar().setValue(1000));
+			assertTrue(view.getVisibleBytes() >= 0, "height " + height);
+			onEdt(view::dispose);
+		}
+	}
 }

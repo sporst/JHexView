@@ -888,6 +888,17 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Checks a new base address.
+	 *
+	 * @param baseAddress The base address to check.
+	 */
+	private static void checkBaseAddress(final long baseAddress) {
+		if (baseAddress < 0) {
+			throw new IllegalArgumentException("Error: Base address can't be negative");
+		}
+	}
+
+	/**
 	 * Checks the level of a colored range.
 	 *
 	 * @param level The level to check.
@@ -1634,6 +1645,18 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Notifies the listeners after other bytes were moved below the caret and the
+	 * selection because the bytes in the columns changed.
+	 */
+	private void notifyColumnsChanged() {
+
+		// Only the hex view flips bytes.
+		if (m_dataProvider != null && m_activeView == Views.HEX_VIEW) {
+			notifySelectionChanged();
+		}
+	}
+
+	/**
 	 * Updates the maximum scroll range of the scroll bar depending
 	 * on the number of bytes in the current data set.
 	 */
@@ -2186,12 +2209,10 @@ public final class JHexView extends JComponent {
 	/**
 	 * Returns the offset after the last byte of the data.
 	 *
-	 * @return The offset after the last byte of the data.
-	 *
-	 * @throws NullPointerException Thrown if there is no data provider.
+	 * @return The offset after the last byte of the data or the base address if there is no data.
 	 */
 	public long getLastOffset() {
-		return getBaseAddress() + m_dataProvider.getDataLength();
+		return getBaseAddress() + (m_dataProvider == null ? 0 : m_dataProvider.getDataLength());
 	}
 
 	/**
@@ -2293,19 +2314,9 @@ public final class JHexView extends JComponent {
 	 * Returns the number of bytes that are currently visible.
 	 *
 	 * @return The number of visible bytes.
-	 *
-	 * @throws NullPointerException Thrown if there is no data provider.
 	 */
 	public int getVisibleBytes() {
-
-		final int visibleBytes = getMaximumVisibleBytes();
-
-		if (m_dataProvider.getDataLength() - getFirstVisibleByte() >= visibleBytes) {
-			return visibleBytes;
-		}
-		else {
-			return (int) (m_dataProvider.getDataLength() - getFirstVisibleByte());
-		}
+		return m_dataProvider == null ? 0 : getBytesToDraw();
 	}
 
 	/**
@@ -2458,13 +2469,17 @@ public final class JHexView extends JComponent {
 	 */
 	public void setBaseAddress(final long baseAddress) {
 
-		if (baseAddress < 0) {
-			throw new IllegalArgumentException("Error: Base address can't be negative");
+		checkBaseAddress(baseAddress);
+
+		if (baseAddress == m_baseAddress) {
+			return;
 		}
 
 		this.m_baseAddress = baseAddress;
 
 		setScrollBarMaximum();
+
+		notifySelectionChanged();
 
 		repaint();
 	}
@@ -2491,6 +2506,10 @@ public final class JHexView extends JComponent {
 		updateHexViewWidth();
 		revalidate();
 		setScrollBarMaximum();
+
+		if (m_flipBytes) {
+			notifyColumnsChanged();
+		}
 
 		repaint();
 	}
@@ -2522,6 +2541,10 @@ public final class JHexView extends JComponent {
 
 		if (caretVisible) {
 			scrollToCaret();
+		}
+
+		if (m_flipBytes) {
+			notifyColumnsChanged();
 		}
 
 		repaint();
@@ -2604,7 +2627,10 @@ public final class JHexView extends JComponent {
 
 		final IDataProvider provider = new SimpleDataProvider(data);
 
-		setBaseAddress(baseAddress);
+		checkBaseAddress(baseAddress);
+
+		// Listeners are only notified about the new data.
+		m_baseAddress = baseAddress;
 		setData(provider);
 	}
 
@@ -2639,11 +2665,10 @@ public final class JHexView extends JComponent {
 			m_dataProvider.addListener(m_listener);
 		}
 
-		moveCaret(0);
-
+		// Listeners can scroll, so the scroll range must be correct before they are notified.
 		setScrollBarMaximum();
 
-		repaint();
+		moveCaret(0);
 	}
 
 	/**
@@ -2724,6 +2749,8 @@ public final class JHexView extends JComponent {
 		}
 
 		m_flipBytes = flip;
+
+		notifyColumnsChanged();
 
 		repaint();
 	}
