@@ -2652,6 +2652,9 @@ public final class JHexView extends JComponent {
 
 			scrollToCaretColumn();
 
+			// The user must be able to see where the caret is.
+			m_caret.show();
+
 			return;
 		}
 

@@ -3027,4 +3027,28 @@ class JHexViewTest {
 			assertTrue(count(image.getSubimage(asciiLeft, 0, 780 - asciiLeft, 280), color) > 0);
 		}
 	}
+
+	@Test
+	void theCaretIsVisibleAfterEveryJump() throws Exception {
+		open(new Provider(new byte[1600]), 0, 300);
+		final Caret caret = (Caret) field(view, "m_caret");
+		final Runnable[] jumps = {
+			() -> view.setCurrentOffset(700),
+			() -> view.setCurrentOffset(700),
+			() -> view.setSelection(100, 5),
+			() -> view.setSelection(100, 5),
+			() -> view.setSelectionEnds(800, 20),
+			() -> view.setSelectionEnds(800, 20),
+			() -> view.gotoOffset(900),
+			() -> view.gotoOffset(900),
+		};
+		for (int i = 0; i < jumps.length; i++) {
+			final int jump = i;
+			onEdt(() -> {
+				caret.setVisible(false);
+				jumps[jump].run();
+				assertTrue(caret.isVisible(), "Jump " + jump);
+			});
+		}
+	}
 }
