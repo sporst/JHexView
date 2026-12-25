@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
@@ -30,7 +31,8 @@ class JHexViewStressTest {
 	private static final int ACTIONS = 150;
 
 	private static final String[] KEYS = { "LEFT", "RIGHT", "UP", "DOWN", "PAGE_UP", "PAGE_DOWN", "TAB", "shift LEFT",
-			"shift RIGHT", "shift UP", "shift DOWN", "shift PAGE_UP", "shift PAGE_DOWN" };
+			"shift RIGHT", "shift UP", "shift DOWN", "shift PAGE_UP", "shift PAGE_DOWN", "HOME", "END",
+			"ctrl HOME", "ctrl END", "shift HOME", "shift END", "shift ctrl HOME", "shift ctrl END" };
 
 	/** Random data that can change its size and does not have all of its bytes. */
 	private static class Provider extends AbstractDataProvider {
@@ -117,7 +119,7 @@ class JHexViewStressTest {
 	}
 
 	private MouseEvent mouse(final int id, final int button) {
-		return new MouseEvent(view, id, 0, 0, random.nextInt(900) - 50, random.nextInt(600) - 50, 1, false, button);
+		return new MouseEvent(view, id, 0, random.nextInt(3) == 0 ? InputEvent.SHIFT_DOWN_MASK : 0, random.nextInt(900) - 50, random.nextInt(600) - 50, 1, false, button);
 	}
 
 	private void type() {
@@ -157,7 +159,14 @@ class JHexViewStressTest {
 	private void select() {
 		final int first = random.nextInt(provider.bytes.length + 1);
 		final int count = random.nextInt(provider.bytes.length - first + 1);
-		view.setSelection(view.getBaseAddress() + first, count);
+		final long start = view.getBaseAddress() + first;
+		if (random.nextBoolean()) {
+			view.setSelection(start, count);
+		}
+		else {
+			view.setSelectionEnds(start + count, start);
+			assertEquals(start + count, view.getSelectionAnchor());
+		}
 		assertEquals(count, view.getSelectedByteCount());
 		if (count > 0) {
 			assertEquals(view.getBaseAddress() + first, view.getFirstSelectedOffset());

@@ -332,6 +332,12 @@ public final class JHexView extends JComponent {
 	private Timer m_updateTimer;
 
 	/**
+	 * Determines whether the selection was extended to the end of a row with the
+	 * keyboard. The caret is at the start of the next row then.
+	 */
+	private boolean m_caretAtRowEnd = false;
+
+	/**
 	 * Size of the data when the listeners were notified the last time.
 	 */
 	private long m_notifiedDataLength = 0;
@@ -470,15 +476,28 @@ public final class JHexView extends JComponent {
 			return;
 		}
 
-		final long newPosition = Math.max(0, Math.min(getCurrentNibble() + length, getNibbleCount()));
+		moveCaretByKey(event, Math.max(0, Math.min(getCurrentNibble() + length, getNibbleCount())), false);
+	}
 
-		if (event.getModifiers() == ActionEvent.SHIFT_MASK) {
+	/**
+	 * Moves the caret after a key was pressed. The selection is extended if the
+	 * shift key was pressed too, otherwise it is cleared.
+	 *
+	 * @param event The event of the key.
+	 * @param newPosition The new position of the caret.
+	 * @param atRowEnd True, if the caret belongs to the row before the new position.
+	 */
+	private void moveCaretByKey(final ActionEvent event, final long newPosition, final boolean atRowEnd) {
+
+		if ((event.getModifiers() & ActionEvent.SHIFT_MASK) != 0) {
 			setSelectionLength(newPosition - getSelectionStart());
 		}
 		else {
 			m_selectionLength = 0;
 			setSelectionStart(newPosition);
 		}
+
+		m_caretAtRowEnd = atRowEnd;
 
 		scrollToCaret();
 
@@ -492,7 +511,7 @@ public final class JHexView extends JComponent {
 	 */
 	private void scrollToCaret() {
 
-		final long newPosition = getCurrentNibble();
+		final long newPosition = getCaretRowNibble();
 
 		if (newPosition < 2L * getFirstVisibleByte()) {
 			scrollToPosition(newPosition);
@@ -514,7 +533,7 @@ public final class JHexView extends JComponent {
 	 */
 	private void scrollToCaretColumn() {
 
-		final int column = getCurrentColumn();
+		final int column = (int) (getCaretRowNibble() % (NIBBLES_PER_BYTE * m_bytesPerRow));
 		final int left;
 
 		if (m_activeView == Views.HEX_VIEW) {
@@ -1202,6 +1221,19 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Returns a nibble in the row where the user expects the caret. After a row
+	 * was selected up to its end, the caret is at the start of the next row.
+	 *
+	 * @return The nibble at the caret position or the last nibble of the selected row.
+	 */
+	private long getCaretRowNibble() {
+
+		final long position = getCurrentNibble();
+
+		return m_caretAtRowEnd && position > 0 && getCurrentColumn() == 0 ? position - 1 : position;
+	}
+
+	/**
 	 * Returns the number of bytes before the first visible byte.
 	 *
 	 * @return The number of bytes before the first visible byte.
@@ -1480,6 +1512,21 @@ public final class JHexView extends JComponent {
 
 		inputMap.put(KeyStroke.getKeyStroke("TAB"), "TAB");
 		actionMap.put("TAB", m_tabAction);
+
+		for (final String shift : new String[] { "", "shift " }) {
+
+			inputMap.put(KeyStroke.getKeyStroke(shift + "HOME"), shift + "HOME");
+			actionMap.put(shift + "HOME", new RowAction(false));
+
+			inputMap.put(KeyStroke.getKeyStroke(shift + "END"), shift + "END");
+			actionMap.put(shift + "END", new RowAction(true));
+
+			inputMap.put(KeyStroke.getKeyStroke(shift + "ctrl HOME"), shift + "ctrl HOME");
+			actionMap.put(shift + "ctrl HOME", new DataAction(false));
+
+			inputMap.put(KeyStroke.getKeyStroke(shift + "ctrl END"), shift + "ctrl END");
+			actionMap.put(shift + "ctrl END", new DataAction(true));
+		}
 
 		inputMap.put(KeyStroke.getKeyStroke("DELETE"), "DELETE");
 		actionMap.put("DELETE", m_deleteAction);
@@ -1793,6 +1840,7 @@ public final class JHexView extends JComponent {
 	private void notifySelectionChanged() {
 
 		m_notifiedDataLength = m_dataProvider == null ? 0 : m_dataProvider.getDataLength();
+		m_caretAtRowEnd = false;
 
 		final long offset = getFirstSelectedOffset();
 		final long byteCount = getSelectedByteCount();
@@ -2542,6 +2590,18 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Returns the end of the selection that stays where it is when the selection
+	 * is extended. The caret is at the other end.
+	 *
+	 * @return The offset of the first selected byte or, if the caret is before the
+	 * selected bytes, the offset after the last one. If nothing is selected, it is
+	 * the offset of the caret.
+	 */
+	public long getSelectionAnchor() {
+		return m_selectionLength < 0 ? m_baseAddress + getSelectedRange()[1] + 1 : getFirstSelectedOffset();
+	}
+
+	/**
 	 * Returns the background color of selected bytes.
 	 *
 	 * @return The background color of selected bytes.
@@ -3284,25 +3344,81 @@ public final class JHexView extends JComponent {
 			return;
 		}
 
-		long start = first;
-
-		if (m_activeView == Views.HEX_VIEW) {
-
-			final long[] flipped = flipRange(first, first + byteCount - 1);
-
-			if (flipped[1] - flipped[0] == byteCount - 1) {
-				start = flipped[0];
-			}
-			else {
-				m_activeView = Views.ASCII_VIEW;
-			}
-		}
+		final long start = prepareSelection(first, byteCount);
 
 		m_selectionLength = 2 * byteCount;
 		setCurrentPosition(2 * start);
 		scrollToCaretColumn();
 
 		repaint();
+	}
+
+	/**
+	 * Selects the bytes between two offsets and scrolls to the caret if it is not
+	 * visible. Unlike {@link #setSelection(long, long)}, this method can put the
+	 * caret before the selected bytes.
+	 *
+	 * To extend the selection, pass {@link #getSelectionAnchor()} as the first
+	 * offset. If the bytes are flipped, the ASCII view can become active like in
+	 * {@link #setSelection(long, long)}.
+	 *
+	 * @param anchor The offset where the selection starts, including the base address.
+	 * @param caret The offset where the selection ends and the caret is put. The
+	 * byte at the higher one of the two offsets is not selected. If both are the
+	 * same, only the caret is moved.
+	 *
+	 * @throws IllegalStateException Thrown if there is no data provider.
+	 * @throws IllegalArgumentException Thrown if one of the offsets is neither inside
+	 * the data nor directly behind it.
+	 */
+	public void setSelectionEnds(final long anchor, final long caret) {
+
+		if (m_dataProvider == null) {
+			throw new IllegalStateException("Error: No data provider active");
+		}
+
+		final long first = Math.min(anchor, caret) - m_baseAddress;
+		final long byteCount = Math.max(anchor, caret) - m_baseAddress - first;
+
+		if (Math.min(anchor, caret) < m_baseAddress || byteCount > m_dataProvider.getDataLength() - first) {
+			throw new IllegalArgumentException("Error: Invalid offset");
+		}
+
+		if (byteCount == 0) {
+			moveCaret(getCaretPosition(caret));
+			return;
+		}
+
+		final long start = prepareSelection(first, byteCount);
+
+		m_selectionStart = 2 * (caret > anchor ? start : start + byteCount);
+		setSelectionLength(caret > anchor ? 2 * byteCount : -2 * byteCount);
+		scrollToCaret();
+	}
+
+	/**
+	 * Finds the place where bytes are shown next to each other. If there is none
+	 * in the hex view, the ASCII view becomes active.
+	 *
+	 * @param first The position of the first byte in the data.
+	 * @param byteCount The number of bytes.
+	 *
+	 * @return The position of the first byte in the active view.
+	 */
+	private long prepareSelection(final long first, final long byteCount) {
+
+		if (m_activeView == Views.HEX_VIEW) {
+
+			final long[] flipped = flipRange(first, first + byteCount - 1);
+
+			if (flipped[1] - flipped[0] == byteCount - 1) {
+				return flipped[0];
+			}
+
+			m_activeView = Views.ASCII_VIEW;
+		}
+
+		return first;
 	}
 
 	/**
@@ -3384,6 +3500,26 @@ public final class JHexView extends JComponent {
 		m_coloredRanges[level].clear();
 
 		repaint();
+	}
+
+	/**
+	 * Moves the caret to the start or the end of the data.
+	 */
+	private class DataAction extends AbstractAction {
+
+		private static final long serialVersionUID = 7264415382907134401L;
+
+		private final boolean m_toEnd;
+
+		private DataAction(final boolean toEnd) {
+			m_toEnd = toEnd;
+		}
+
+		public void actionPerformed(final ActionEvent arg0) {
+			if (m_dataProvider != null) {
+				moveCaretByKey(arg0, m_toEnd ? getNibbleCount() : 0, false);
+			}
+		}
 	}
 
 	private class DeleteAction extends AbstractAction {
@@ -3758,6 +3894,37 @@ public final class JHexView extends JComponent {
 		}
 
 		/**
+		 * Extends the selection to the clicked place as if the mouse was dragged there.
+		 */
+		private void extendSelection(final int x, final int y) {
+
+			final boolean hexViewClicked = isInsideHexView(x, y);
+
+			if (m_dataProvider == null || !hexViewClicked && !isInsideAsciiView(x, y)) {
+				return;
+			}
+
+			final Views clickedView = hexViewClicked ? Views.HEX_VIEW : Views.ASCII_VIEW;
+
+			if (clickedView != m_activeView) {
+				m_activeView = clickedView;
+				convertSelection();
+			}
+
+			// The selection can be extended further by dragging.
+			m_dragStartX = x;
+
+			if (hexViewClicked) {
+				dragInHexView(x, y);
+			}
+			else {
+				dragInAsciiView(x, y);
+			}
+
+			m_caret.setVisible(true);
+		}
+
+		/**
 		 * Returns the offset of the byte that was clicked.
 		 *
 		 * @param position The nibble at the coordinates.
@@ -3850,6 +4017,10 @@ public final class JHexView extends JComponent {
 
 			if (m_selectionClicked) {
 				requestFocusInWindow();
+			}
+			else if (event.isShiftDown() && event.getButton() == MouseEvent.BUTTON1 && !menuClicked) {
+				requestFocusInWindow();
+				extendSelection(event.getX(), event.getY());
 			}
 			else if (event.getButton() == MouseEvent.BUTTON1 || menuClicked) {
 
@@ -3969,6 +4140,46 @@ public final class JHexView extends JComponent {
 
 		public void actionPerformed(final ActionEvent arg0) {
 			changeBy(arg0, m_activeView == Views.HEX_VIEW ? 1 : 2);
+		}
+	}
+
+	/**
+	 * Moves the caret to the start or the end of its row.
+	 */
+	private class RowAction extends AbstractAction {
+
+		private static final long serialVersionUID = -5129463708843318270L;
+
+		private final boolean m_toEnd;
+
+		private RowAction(final boolean toEnd) {
+			m_toEnd = toEnd;
+		}
+
+		public void actionPerformed(final ActionEvent arg0) {
+
+			if (m_dataProvider == null) {
+				return;
+			}
+
+			final long rowLength = NIBBLES_PER_BYTE * m_bytesPerRow;
+			final long rowStart = getCaretRowNibble() / rowLength * rowLength;
+
+			if (!m_toEnd) {
+				moveCaretByKey(arg0, rowStart, false);
+				return;
+			}
+
+			final long rowEnd = Math.min(rowStart + rowLength, getNibbleCount());
+			final boolean complete = rowEnd == rowStart + rowLength;
+
+			if ((arg0.getModifiers() & ActionEvent.SHIFT_MASK) != 0) {
+				moveCaretByKey(arg0, rowEnd, complete);
+			}
+			else {
+				// Behind the last byte of a complete row, the caret would be in the next row.
+				moveCaretByKey(arg0, complete ? rowEnd - NIBBLES_PER_BYTE : rowEnd, false);
+			}
 		}
 	}
 

@@ -13,6 +13,7 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
@@ -2678,5 +2679,199 @@ class JHexViewTest {
 				onEdt(view::dispose);
 			}
 		}
+	}
+
+	private void key(final int code, final int modifiers) throws Exception {
+		onEdt(() -> assertTrue(SwingUtilities.processKeyBindings(
+				new KeyEvent(view, KeyEvent.KEY_PRESSED, 0, modifiers, code, KeyEvent.CHAR_UNDEFINED))));
+	}
+
+	private void shiftClick(final int x, final int y) throws Exception {
+		onEdt(() -> view.getMouseListeners()[0].mousePressed(new MouseEvent(view, MouseEvent.MOUSE_PRESSED, 0,
+				InputEvent.SHIFT_DOWN_MASK, x, y, 1, false, MouseEvent.BUTTON1)));
+	}
+
+	/** Returns the first selected offset, the number of bytes and the end that does not move. */
+	private String selection() {
+		return view.getFirstSelectedOffset() + "+" + view.getSelectedByteCount() + " from " + view.getSelectionAnchor();
+	}
+
+	@Test
+	void homeAndEndMoveTheCaret() throws Exception {
+		open(new Provider(new byte[16 * 100 + 5]), 0, 150);
+		final int ctrl = InputEvent.CTRL_DOWN_MASK;
+		for (int i = 0; i < 2; i++) {
+			onEdt(() -> view.setCurrentOffset(20));
+			key(KeyEvent.VK_END, 0);
+			assertEquals(31, view.getCurrentOffset());
+			key(KeyEvent.VK_END, 0);
+			assertEquals(31, view.getCurrentOffset());
+			key(KeyEvent.VK_HOME, 0);
+			assertEquals(16, view.getCurrentOffset());
+			key(KeyEvent.VK_HOME, 0);
+			assertEquals(16, view.getCurrentOffset());
+			key(KeyEvent.VK_END, ctrl);
+			assertEquals(1605, view.getCurrentOffset());
+			assertTrue(view.getFirstVisibleOffset() + view.getVisibleBytes() == 1605);
+			key(KeyEvent.VK_HOME, 0);
+			assertEquals(1600, view.getCurrentOffset());
+			key(KeyEvent.VK_END, 0); // Bytes can be added behind the last one.
+			assertEquals(1605, view.getCurrentOffset());
+			key(KeyEvent.VK_HOME, ctrl);
+			assertEquals(0, view.getCurrentOffset());
+			assertEquals(0, view.getFirstVisibleOffset());
+			assertEquals(0, view.getSelectedByteCount());
+			press("TAB");
+		}
+
+		// Empty data and an empty last row
+		for (final int size : new int[] { 0, 16 }) {
+			onEdt(() -> {
+				view.setData(new byte[size]);
+				view.setCurrentOffset(size);
+			});
+			key(KeyEvent.VK_END, 0);
+			key(KeyEvent.VK_HOME, 0);
+			assertEquals(size, view.getCurrentOffset());
+		}
+		onEdt(view::clearData);
+		key(KeyEvent.VK_END, ctrl);
+		key(KeyEvent.VK_HOME, 0);
+	}
+
+	@Test
+	void homeAndEndExtendTheSelection() throws Exception {
+		open(new Provider(new byte[100]), 0, 300);
+		final int shift = InputEvent.SHIFT_DOWN_MASK;
+		final int ctrl = InputEvent.CTRL_DOWN_MASK;
+		for (int i = 0; i < 2; i++) {
+			onEdt(() -> view.setCurrentOffset(20));
+			for (int k = 0; k < 2; k++) { // Pressing the key again does not select the next row.
+				key(KeyEvent.VK_END, shift);
+				assertEquals("20+12 from 20", selection());
+			}
+			key(KeyEvent.VK_HOME, shift);
+			assertEquals("16+4 from 20", selection());
+			key(KeyEvent.VK_END, shift | ctrl);
+			assertEquals("20+80 from 20", selection());
+			key(KeyEvent.VK_HOME, shift | ctrl);
+			assertEquals("0+20 from 20", selection());
+
+			// The next row is selected if the caret was moved there.
+			onEdt(() -> view.setCurrentOffset(16));
+			key(KeyEvent.VK_DOWN, shift);
+			assertEquals("16+16 from 16", selection());
+			key(KeyEvent.VK_END, shift);
+			assertEquals("16+32 from 16", selection());
+			key(KeyEvent.VK_END, 0);
+			assertEquals("47+0 from 47", selection());
+			press("TAB");
+		}
+	}
+
+	@Test
+	void selectingToTheEndOfTheRowDoesNotScroll() throws Exception {
+		open(new Provider(new byte[1600]), 0, 150);
+		final int last = view.getVisibleBytes() - 10;
+		onEdt(() -> view.setCurrentOffset(last));
+		key(KeyEvent.VK_END, InputEvent.SHIFT_DOWN_MASK);
+		assertEquals(10, view.getSelectedByteCount());
+		assertEquals(0, view.getFirstVisibleOffset());
+
+		// Narrow views show the end of the row.
+		resize(200);
+		onEdt(() -> view.setCurrentOffset(4));
+		key(KeyEvent.VK_END, InputEvent.SHIFT_DOWN_MASK);
+		assertTrue(horizontalScrollBar().getValue() > 10);
+	}
+
+	@Test
+	void shiftAndClickExtendTheSelection() throws Exception {
+		open(new Provider(new byte[100]), 0, 300);
+		mouse(MouseEvent.MOUSE_PRESSED, hexX(8), 12);
+		shiftClick(hexX(16), 12);
+		assertEquals("4+4 from 4", selection());
+		shiftClick(hexX(4), 12);
+		assertEquals("2+2 from 4", selection());
+		mouse(MouseEvent.MOUSE_DRAGGED, hexX(12), 12);
+		assertEquals("4+2 from 4", selection());
+
+		// Other places change nothing.
+		shiftClick(20, 12);
+		assertEquals("4+2 from 4", selection());
+
+		// Below the data
+		shiftClick(hexX(3), 200);
+		assertEquals("4+96 from 4", selection());
+
+		// The selection continues in the other view.
+		shiftClick(asciiX(9), 12);
+		assertTrue(view.isAsciiViewActive());
+		assertEquals("4+6 from 4", selection());
+		shiftClick(asciiX(1), 12);
+		assertEquals("1+3 from 4", selection());
+		shiftClick(hexX(16), 12);
+		assertFalse(view.isAsciiViewActive());
+		assertEquals("4+4 from 4", selection());
+
+		onEdt(view::clearData);
+		shiftClick(hexX(16), 12);
+		assertEquals("0+0 from 0", selection());
+	}
+
+	@Test
+	void programsCanChooseBothEndsOfTheSelection() throws Exception {
+		open(new Provider(numbers(100)), 0x1000, 300);
+		for (final boolean flip : new boolean[] { false, true }) {
+			onEdt(() -> {
+				view.setBytesPerColumn(4);
+				view.setFlipBytes(flip);
+			});
+			for (int anchor = 0; anchor <= 100; anchor += 3) {
+				for (int caret = 0; caret <= 100; caret += 7) {
+					final int first = Math.min(anchor, caret);
+					final int last = Math.max(anchor, caret);
+					final int from = anchor;
+					final int to = caret;
+					onEdt(() -> view.setSelectionEnds(0x1000 + from, 0x1000 + to));
+					assertEquals(last - first, view.getSelectedByteCount());
+					assertEquals(0x1000 + first, view.getFirstSelectedOffset());
+					assertEquals(0x1000 + from, first == last ? 0x1000 + from : view.getSelectionAnchor());
+					assertArrayEquals(Arrays.copyOfRange(numbers(100), first, last), view.getSelectedBytes());
+					if (!flip) {
+						assertEquals(0x1000 + to, view.getCurrentOffset());
+					}
+				}
+			}
+		}
+
+		// The keyboard continues where the program stopped.
+		onEdt(() -> {
+			view.setFlipBytes(false);
+			view.setSelectionEnds(0x1020, 0x1010);
+		});
+		key(KeyEvent.VK_UP, InputEvent.SHIFT_DOWN_MASK);
+		assertEquals(0x1000, view.getFirstSelectedOffset());
+		assertEquals(32, view.getSelectedByteCount());
+
+		onEdt(() -> {
+			for (final long invalid : new long[] { -1, 0, 0xFFF, 0x1065, Long.MAX_VALUE, Long.MIN_VALUE }) {
+				assertThrows(IllegalArgumentException.class, () -> view.setSelectionEnds(invalid, 0x1000));
+				assertThrows(IllegalArgumentException.class, () -> view.setSelectionEnds(0x1064, invalid));
+				assertThrows(IllegalArgumentException.class, () -> view.setSelectionEnds(invalid, invalid));
+			}
+			assertEquals(0x1000, view.getFirstSelectedOffset());
+			view.clearData();
+			assertThrows(IllegalStateException.class, () -> view.setSelectionEnds(0x1000, 0x1000));
+		});
+	}
+
+	@Test
+	void theCaretChosenByTheProgramIsVisible() throws Exception {
+		open(new Provider(new byte[1600]), 0, 150);
+		onEdt(() -> view.setSelectionEnds(10, 800));
+		assertTrue(view.getFirstVisibleOffset() <= 800 && 800 < view.getFirstVisibleOffset() + view.getVisibleBytes());
+		onEdt(() -> view.setSelectionEnds(800, 10));
+		assertEquals(0, view.getFirstVisibleOffset());
 	}
 }

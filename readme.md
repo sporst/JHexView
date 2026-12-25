@@ -206,6 +206,13 @@ final byte[] selected = hexView.getSelectedBytes();
 hexView.clearSelection();
 ```
 
+`setSelection()` puts the caret behind the selected bytes. To choose where the caret is, pass both ends of the selection:
+
+```java
+hexView.setSelectionEnds(0x400014, 0x400010); // The caret is before the four bytes.
+hexView.setSelectionEnds(hexView.getSelectionAnchor(), 0x400008); // Extend the selection.
+```
+
 To find out where the user is typing, combine `getCurrentOffset()` with `isAsciiViewActive()` and `isCaretAtSecondDigit()`.
 
 Call `hexView.dispose()` when you no longer need the view.
@@ -215,7 +222,9 @@ Call `hexView.dispose()` when you no longer need the view.
 | Key | Action |
 |---|---|
 | Arrow keys, Page Up, Page Down | Move the caret |
-| Shift + the keys above | Extend the selection |
+| Home, End | Move the caret to the start or the end of the row |
+| Ctrl + Home, Ctrl + End | Move the caret to the start or the end of the data |
+| Shift + the keys above, Shift + click | Extend the selection |
 | Tab | Switch between the hex and ASCII views |
 | 0–9, A–F | Edit the data in the hex view |
 | Any Latin-1 character | Edit the data in the ASCII view |
