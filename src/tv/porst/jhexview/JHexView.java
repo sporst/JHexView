@@ -68,6 +68,11 @@ public final class JHexView extends JComponent {
 	private static final int NIBBLES_PER_BYTE = 2;
 
 	/**
+	 * Number of rows that fit into the preferred size.
+	 */
+	private static final int PREFERRED_ROWS = 20;
+
+	/**
 	 * Number of offsets that fit into 8 digits.
 	 */
 	private static final long MAX_SIZE_32BIT = 1L << 32;
@@ -123,12 +128,6 @@ public final class JHexView extends JComponent {
 	 * Width of the hex view in pixels.
 	 */
 	private int m_hexViewWidth = 270;
-
-	/**
-	 * Flag that indicates whether the width of the hex view was set explicitly
-	 * and must not be calculated when the component is drawn.
-	 */
-	private boolean m_customHexViewWidth = false;
 
 	/**
 	 * Width of the space between columns in pixels.
@@ -261,9 +260,10 @@ public final class JHexView extends JComponent {
 	private final int m_paddingAsciiLeft = 10;
 
 	/**
-	 * Top-padding of all views in pixels.
+	 * Position of the first line of text in all views in pixels. It depends on
+	 * the size of the font.
 	 */
-	private final int m_paddingTop = 16;
+	private int m_paddingTop = 16;
 
 	/**
 	 * Height of a drawn character in the component.
@@ -313,11 +313,6 @@ public final class JHexView extends JComponent {
 	 * range is available.
 	 */
 	private Timer m_updateTimer;
-
-	/**
-	 * Flag that indicates whether the component is being drawn for the first time.
-	 */
-	private boolean m_firstDraw = true;
 
 	/**
 	 * Flag that indicates whether the component is undefined and disabled only
@@ -416,7 +411,10 @@ public final class JHexView extends JComponent {
 
 		initScrollbar();
 
+		calculateSizes();
+
 		updateOffsetViewWidth();
+		updateHexViewWidth();
 	}
 
 	/**
@@ -429,6 +427,9 @@ public final class JHexView extends JComponent {
 		m_rowHeight = getRowHeight(m_measureGraphics);
 		m_charHeight = getCharHeight(m_measureGraphics);
 		m_charWidth = getCharacterWidth(m_measureGraphics);
+
+		// Large characters need more space above the line.
+		m_paddingTop = Math.max(16, m_charHeight + 3);
 	}
 
 	private void changeBy(final ActionEvent event, final int length) {
@@ -486,7 +487,7 @@ public final class JHexView extends JComponent {
 			g.setColor(m_fontColorAscii);
 		}
 		else {
-			g.setColor(m_disabledColor != m_bgColorAscii ? m_disabledColor : Color.WHITE);
+			g.setColor(!m_disabledColor.equals(m_bgColorAscii) ? m_disabledColor : Color.WHITE);
 		}
 
 		final int characterWidth = m_charWidth;
@@ -567,7 +568,7 @@ public final class JHexView extends JComponent {
 
 				}
 				else {
-					g.setColor(m_disabledColor != m_bgColorAscii ? m_disabledColor : Color.WHITE);
+					g.setColor(!m_disabledColor.equals(m_bgColorAscii) ? m_disabledColor : Color.WHITE);
 				}
 
 				g.drawString(dataString, x, y);
@@ -794,7 +795,7 @@ public final class JHexView extends JComponent {
 				}
 			}
 			else {
-				g.setColor(m_disabledColor != m_bgColorHex ? m_disabledColor : Color.WHITE);
+				g.setColor(!m_disabledColor.equals(m_bgColorHex) ? m_disabledColor : Color.WHITE);
 			}
 
 			if (m_status == DefinitionStatus.DEFINED) {
@@ -865,7 +866,7 @@ public final class JHexView extends JComponent {
 		}
 		else
 		{
-			g.setColor(m_disabledColor != m_bgColorOffset ? m_disabledColor : Color.WHITE);
+			g.setColor(!m_disabledColor.equals(m_bgColorOffset) ? m_disabledColor : Color.WHITE);
 		}
 
 		final int x = -m_firstColumn * m_charWidth + 10;
@@ -1644,7 +1645,7 @@ public final class JHexView extends JComponent {
 		updateOffsetViewWidth();
 
 		if (m_offsetViewWidth != oldOffsetViewWidth) {
-			updatePreferredSize();
+			revalidate();
 		}
 
 		if (m_dataProvider == null) {
@@ -1744,7 +1745,6 @@ public final class JHexView extends JComponent {
 	}
 
 	private void updateHexViewWidth() {
-		m_customHexViewWidth = false;
 		m_hexViewWidth = 15 + NIBBLES_PER_BYTE * m_bytesPerRow * m_charWidth + getColumnsPerRow() * m_columnSpacing;
 	}
 
@@ -1758,40 +1758,11 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
-	 * Calculates and sets the preferred size of the component.
-	 */
-	private void updatePreferredSize() {
-		final int asciiViewWidth = m_paddingAsciiLeft + m_bytesPerRow * m_charWidth + m_paddingAsciiLeft;
-		final int width = m_offsetViewWidth + m_hexViewWidth + asciiViewWidth + m_scrollbar.getPreferredSize().width;
-		setPreferredSize(new Dimension(width, getHeight()));
-		revalidate();
-	}
-
-	/**
 	 * Paints the hex window.
 	 */
 	@Override
 	protected void paintComponent(final Graphics gx) {
 		super.paintComponent(gx);
-
-		// Calculate current sizes of characters and rows
-		calculateSizes();
-
-		updateOffsetViewWidth();
-
-		if (m_firstDraw) {
-			m_firstDraw = false;
-
-			// The first time the component is drawn, its size must be set.
-			if (!m_customHexViewWidth) {
-				updateHexViewWidth();
-			}
-
-			updatePreferredSize();
-
-			// The scroll range depends on the character size too.
-			setScrollBarMaximum();
-		}
 
 		// Swing already buffers the output at the resolution of the screen.
 		final Graphics g = gx.create();
@@ -2300,6 +2271,25 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Returns the preferred size. By default, all columns and 20 rows fit into it.
+	 *
+	 * @return The preferred size.
+	 */
+	@Override
+	public Dimension getPreferredSize() {
+
+		if (isPreferredSizeSet()) {
+			return super.getPreferredSize();
+		}
+
+		final int asciiViewWidth = m_paddingAsciiLeft + m_bytesPerRow * m_charWidth + m_paddingAsciiLeft;
+		final int width = m_offsetViewWidth + m_hexViewWidth + asciiViewWidth + m_scrollbar.getPreferredSize().width;
+		final int height = m_paddingTop + PREFERRED_ROWS * m_rowHeight + m_horizontalScrollbar.getPreferredSize().height;
+
+		return new Dimension(width, height);
+	}
+
+	/**
 	 * Returns the number of bytes that are currently visible.
 	 *
 	 * @return The number of visible bytes.
@@ -2399,7 +2389,7 @@ public final class JHexView extends JComponent {
 		m_addressMode = mode;
 
 		updateOffsetViewWidth();
-		updatePreferredSize();
+		revalidate();
 		setScrollBarMaximum();
 
 		repaint();
@@ -2499,7 +2489,7 @@ public final class JHexView extends JComponent {
 		m_bytesPerColumn = bytes;
 
 		updateHexViewWidth();
-		updatePreferredSize();
+		revalidate();
 		setScrollBarMaximum();
 
 		repaint();
@@ -2524,7 +2514,7 @@ public final class JHexView extends JComponent {
 		m_bytesPerRow = value;
 
 		updateHexViewWidth();
-		updatePreferredSize();
+		revalidate();
 		setScrollBarMaximum();
 
 		// Keep showing the same data.
@@ -2565,7 +2555,7 @@ public final class JHexView extends JComponent {
 		m_columnSpacing = spacing;
 
 		updateHexViewWidth();
-		updatePreferredSize();
+		revalidate();
 		setScrollBarMaximum();
 
 		repaint();
@@ -2826,10 +2816,12 @@ public final class JHexView extends JComponent {
 		m_font = new Font(getMonospaceFont(), 0, size);
 		setFont(m_font);
 
-		// The proportions of the hex window change significantly.
-		// Just start over when the next repaint event comes.
-		m_firstDraw = true;
-		m_customHexViewWidth = false;
+		calculateSizes();
+
+		updateOffsetViewWidth();
+		updateHexViewWidth();
+		revalidate();
+		setScrollBarMaximum();
 
 		repaint();
 	}
@@ -2848,9 +2840,8 @@ public final class JHexView extends JComponent {
 		}
 
 		m_hexViewWidth = width;
-		m_customHexViewWidth = true;
 
-		updatePreferredSize();
+		revalidate();
 		setScrollBarMaximum();
 
 		repaint();
@@ -3245,7 +3236,7 @@ public final class JHexView extends JComponent {
 		 */
 		private void dragInAsciiView(final int x, final int y) {
 
-			if (m_dragStartX == -1 || m_dataProvider.getDataLength() == 0) {
+			if (m_dataProvider.getDataLength() == 0) {
 				return;
 			}
 
@@ -3290,7 +3281,8 @@ public final class JHexView extends JComponent {
 
 		public void mouseDragged(final MouseEvent arg0) {
 
-			if (!isEnabled() || m_dataProvider == null || m_selectionClicked) {
+			// Only select if the mouse was pressed on data with a button that moves the caret.
+			if (!isEnabled() || m_dataProvider == null || m_selectionClicked || m_dragStartX == -1) {
 				return;
 			}
 
@@ -3352,17 +3344,22 @@ public final class JHexView extends JComponent {
 
 		public void mousePressed(final MouseEvent event) {
 
+			m_dragStartX = -1;
+
 			if (!isEnabled()) {
 				return;
 			}
 
+			// On a Mac, Ctrl and the left button open context menus, too.
+			final boolean menuClicked = event.getButton() == MouseEvent.BUTTON3 || event.isPopupTrigger();
+
 			// Context menus can refer to the selection, so it is kept if it was clicked.
-			m_selectionClicked = event.getButton() == MouseEvent.BUTTON3 && isSelectionAt(event.getX(), event.getY());
+			m_selectionClicked = menuClicked && isSelectionAt(event.getX(), event.getY());
 
 			if (m_selectionClicked) {
 				requestFocusInWindow();
 			}
-			else if (event.getButton() == MouseEvent.BUTTON1 || event.getButton() == MouseEvent.BUTTON3) {
+			else if (event.getButton() == MouseEvent.BUTTON1 || menuClicked) {
 
 				m_selectionLength = 0; // We don't want the notifiers to kick in here.
 				//				setSelectionLength(0);
@@ -3401,7 +3398,7 @@ public final class JHexView extends JComponent {
 				}
 			}
 
-			if (event.getButton() == MouseEvent.BUTTON3) {
+			if (menuClicked) {
 
 				final int x = event.getX();
 				final int y = event.getY();

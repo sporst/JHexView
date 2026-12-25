@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
+import java.awt.Dimension;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.event.ActionEvent;
@@ -1857,5 +1858,121 @@ class JHexViewTest {
 		});
 		wheel(1);
 		assertEquals(DefinitionStatus.UNDEFINED, view.getDefinitionStatus());
+	}
+
+	@Test
+	void largeFontsAreNotCutOff() throws Exception {
+		for (final int size : new int[] { 12, 30, 60 }) {
+			open(new Provider(new byte[64]), 0, 300);
+			onEdt(() -> view.setFontSize(size));
+			final BufferedImage image = paint();
+			final int left = 20 + 8 * charWidth() + 5;
+			for (int x = left; x < 780; x++) {
+				assertTrue(image.getRGB(x, 0) == Color.WHITE.getRGB() || image.getRGB(x, 0) == Color.BLACK.getRGB()
+						&& image.getRGB(x, 1) == Color.BLACK.getRGB() && image.getRGB(x, 200) == Color.BLACK.getRGB(),
+						"size " + size + " x " + x);
+			}
+			onEdt(view::dispose);
+		}
+	}
+
+	private void mouse(final int id, final int x, final int y, final int button, final boolean menu) throws Exception {
+		final MouseEvent event = new MouseEvent(view, id, 0, 0, x, y, 1, menu, button);
+		onEdt(() -> {
+			if (id == MouseEvent.MOUSE_PRESSED) {
+				view.getMouseListeners()[0].mousePressed(event);
+			}
+			else {
+				view.getMouseMotionListeners()[0].mouseDragged(event);
+			}
+		});
+	}
+
+	@Test
+	void onlyDraggingDataSelectsIt() throws Exception {
+		open(new Provider(new byte[64]), 0, 300);
+		onEdt(() -> view.setCurrentOffset(4));
+
+		// The middle button
+		mouse(MouseEvent.MOUSE_PRESSED, hexX(2), 12, MouseEvent.BUTTON2, false);
+		mouse(MouseEvent.MOUSE_DRAGGED, hexX(20), 30, MouseEvent.BUTTON2, false);
+		assertEquals(0, view.getSelectedByteCount());
+
+		// The offsets
+		mouse(MouseEvent.MOUSE_PRESSED, 20, 12);
+		for (final int y : new int[] { 30, -5, 1000 }) {
+			mouse(MouseEvent.MOUSE_DRAGGED, hexX(20), y);
+			assertEquals(0, view.getSelectedByteCount());
+		}
+
+		mouse(MouseEvent.MOUSE_PRESSED, hexX(2), 12);
+		mouse(MouseEvent.MOUSE_DRAGGED, hexX(20), 12);
+		assertEquals(9, view.getSelectedByteCount());
+	}
+
+	@Test
+	void theLeftButtonOpensContextMenusIfTheSystemWantsIt() throws Exception {
+		open(new Provider(new byte[64]), 0, 300);
+		final List<Long> offsets = new ArrayList<Long>();
+		onEdt(() -> view.setMenuCreator(offset -> {
+			offsets.add(offset);
+			return null;
+		}));
+		mouse(MouseEvent.MOUSE_PRESSED, hexX(4), 12, MouseEvent.BUTTON1, false);
+		assertEquals(0, offsets.size());
+		mouse(MouseEvent.MOUSE_PRESSED, hexX(4), 12, MouseEvent.BUTTON1, true);
+		assertEquals(Arrays.asList(2L), offsets);
+
+		// The selection is kept if it was clicked.
+		onEdt(() -> view.setSelection(1, 4));
+		mouse(MouseEvent.MOUSE_PRESSED, hexX(4), 12, MouseEvent.BUTTON1, true);
+		assertEquals(4, view.getSelectedByteCount());
+	}
+
+	@Test
+	void thePreferredSizeIsKnownBeforeTheFirstPaint() throws Exception {
+		onEdt(() -> view = new JHexView());
+		final Dimension size = view.getPreferredSize();
+		assertTrue(size.height > 200);
+		onEdt(() -> {
+			view.setSize(size);
+			view.doLayout();
+			view.setData(new byte[64]);
+		});
+		onEdt(() -> { });
+		paint();
+		assertEquals(size, view.getPreferredSize());
+		assertFalse(horizontalScrollBar().isEnabled());
+
+		onEdt(() -> view.setFontSize(20));
+		assertTrue(view.getPreferredSize().width > size.width);
+
+		// The size set by the program is kept.
+		onEdt(() -> {
+			view.setPreferredSize(new Dimension(700, 400));
+			view.setBytesPerRow(8);
+		});
+		paint();
+		assertEquals(new Dimension(700, 400), view.getPreferredSize());
+	}
+
+	@Test
+	void disabledTextIsVisibleOnAnyGrayBackground() throws Exception {
+		open(new Provider(new byte[64]), 0, 300);
+		final Color gray = new Color(Color.GRAY.getRGB());
+		onEdt(() -> {
+			view.setBackgroundColorOffsetView(gray);
+			view.setBackgroundColorHexView(gray);
+			view.setBackgroundColorAsciiView(gray);
+			view.setEnabled(false);
+		});
+		final BufferedImage image = paint();
+		for (final int x : new int[] { 10, hexX(0) - 2, asciiX(0) - 2 }) {
+			final Set<Integer> colors = new HashSet<Integer>();
+			for (final int pixel : pixels(image, x, charWidth())) {
+				colors.add(pixel);
+			}
+			assertTrue(colors.size() > 1, "x " + x);
+		}
 	}
 }
