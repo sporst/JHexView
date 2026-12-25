@@ -16,7 +16,9 @@ import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import javax.swing.JScrollBar;
 import javax.swing.SwingUtilities;
@@ -317,7 +319,31 @@ class JHexViewTest {
 		});
 		final BufferedImage image = paint();
 		assertTrue(count(image, Color.CYAN) > 0);
-		assertTrue(count(image, Color.MAGENTA) > 0);
+
+		// Smooth text is blended with the background, so look for mostly magenta pixels.
+		int magenta = 0;
+		for (final int rgb : pixels(image, 0, 780)) {
+			final Color color = new Color(rgb);
+			if (color.getBlue() > 240 && color.getRed() > 128 && color.getGreen() < 128) {
+				magenta++;
+			}
+		}
+		assertTrue(magenta > 0);
+	}
+
+	@Test
+	void textIsSmooth() throws Exception {
+		open(new Provider(0, new byte[64]), 0, 100);
+		final BufferedImage image = paint();
+
+		// The edges of smooth characters are blended with the background.
+		final Set<Integer> colors = new HashSet<Integer>();
+		for (int y = 0; y < 70; y++) {
+			for (int x = 0; x < 100 + view.getHexViewWidth(); x++) {
+				colors.add(image.getRGB(x, y));
+			}
+		}
+		assertTrue(colors.size() > 20, "Colors: " + colors.size());
 	}
 
 	@Test

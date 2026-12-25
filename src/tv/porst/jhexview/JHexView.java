@@ -5,8 +5,11 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.KeyboardFocusManager;
 import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
 import java.awt.event.AdjustmentEvent;
 import java.awt.event.AdjustmentListener;
@@ -24,6 +27,7 @@ import java.awt.event.MouseWheelListener;
 import java.awt.image.BufferedImage;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import javax.swing.AbstractAction;
@@ -1648,10 +1652,33 @@ public final class JHexView extends JComponent {
 
 		try {
 			g.setFont(m_font);
+			smoothText(g);
 			drawContent(g);
 		}
 		finally {
 			g.dispose();
+		}
+	}
+
+	/**
+	 * Turns on smooth text, using the settings of the desktop if there are any.
+	 *
+	 * @param g The graphics context of the hex panel.
+	 */
+	private static void smoothText(final Graphics g) {
+
+		if (!(g instanceof Graphics2D)) {
+			return;
+		}
+
+		final Graphics2D g2d = (Graphics2D) g;
+
+		g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+
+		final Object desktopHints = Toolkit.getDefaultToolkit().getDesktopProperty("awt.font.desktophints");
+
+		if (desktopHints instanceof Map) {
+			g2d.addRenderingHints((Map<?, ?>) desktopHints);
 		}
 	}
 
