@@ -2874,4 +2874,111 @@ class JHexViewTest {
 		onEdt(() -> view.setSelectionEnds(800, 10));
 		assertEquals(0, view.getFirstVisibleOffset());
 	}
+
+	private void wheel(final int modifiers, final int type, final int amount, final int notches) throws Exception {
+		onEdt(() -> view.getMouseWheelListeners()[0].mouseWheelMoved(new MouseWheelEvent(view, 0, 0, modifiers, 0, 0, 0,
+				false, type, amount, notches)));
+	}
+
+	@Test
+	void theWheelFollowsTheSettingsOfTheSystem() throws Exception {
+		open(new Provider(new byte[1600]), 0, 300);
+		wheel(0, MouseWheelEvent.WHEEL_UNIT_SCROLL, 3, 2);
+		assertEquals(6 * 16, view.getFirstVisibleOffset());
+		wheel(0, MouseWheelEvent.WHEEL_UNIT_SCROLL, 3, -1);
+		assertEquals(3 * 16, view.getFirstVisibleOffset());
+		wheel(0, MouseWheelEvent.WHEEL_BLOCK_SCROLL, 3, 1);
+		assertEquals(3 * 16 + view.getVisibleBytes() - 16, view.getFirstVisibleOffset());
+	}
+
+	@Test
+	void sidewaysSwipesScrollSideways() throws Exception {
+		open(new Provider(new byte[1600]), 0, 300);
+		wheel(InputEvent.SHIFT_DOWN_MASK, MouseWheelEvent.WHEEL_UNIT_SCROLL, 3, 1);
+		assertEquals(0, horizontalScrollBar().getValue()); // Everything is visible.
+		resize(200);
+		wheel(InputEvent.SHIFT_DOWN_MASK, MouseWheelEvent.WHEEL_UNIT_SCROLL, 3, 2);
+		assertEquals(6, horizontalScrollBar().getValue());
+		wheel(InputEvent.SHIFT_DOWN_MASK, MouseWheelEvent.WHEEL_UNIT_SCROLL, 3, -1);
+		assertEquals(3, horizontalScrollBar().getValue());
+		wheel(InputEvent.SHIFT_DOWN_MASK, MouseWheelEvent.WHEEL_BLOCK_SCROLL, 3, 1);
+		assertTrue(horizontalScrollBar().getValue() > 10);
+		assertEquals(0, view.getFirstVisibleOffset());
+	}
+
+	@Test
+	void theCaretStaysVisibleAfterMoving() throws Exception {
+		open(new Provider(new byte[1600]), 0, 300);
+		onEdt(view::addNotify);
+		final Caret caret = (Caret) field(view, "m_caret");
+		final Timer timer = (Timer) field(caret, "m_timer");
+		final int[] hidden = new int[1];
+		final long[] moved = { System.nanoTime() };
+		for (int i = 0; i < 30; i++) {
+			final int offset = i;
+			onEdt(() -> {
+				// Slow computers can need so long that the caret blinks.
+				final boolean slow = System.nanoTime() - moved[0] > 400000000L;
+				hidden[0] += caret.isVisible() || slow || offset == 0 ? 0 : 1;
+				moved[0] = System.nanoTime();
+				view.setCurrentOffset(offset);
+				assertTrue(caret.isVisible());
+			});
+			Thread.sleep(40);
+		}
+		assertEquals(0, hidden[0]); // The caret does not blink while it is moving.
+		assertTrue(timer.isRunning());
+
+		// It blinks again afterwards.
+		for (int i = 0; i < 100 && hidden[0] == 0; i++) {
+			Thread.sleep(20);
+			onEdt(() -> hidden[0] += caret.isVisible() ? 0 : 1);
+		}
+		assertTrue(hidden[0] > 0);
+		onEdt(view::removeNotify);
+		onEdt(() -> view.setCurrentOffset(0));
+		assertFalse(timer.isRunning()); // A running timer would keep the program alive.
+	}
+
+	@Test
+	void theHighlightFollowsTheMouseWhileDragging() throws Exception {
+		open(new Provider(new byte[64]), 0, 300);
+		hover(hexX(4));
+		mouse(MouseEvent.MOUSE_PRESSED, hexX(4), 12);
+		mouse(MouseEvent.MOUSE_DRAGGED, hexX(20), 12);
+		paint();
+		assertEquals(20L, field(view, "m_lastHighlightedNibble"));
+	}
+
+	@Test
+	void theCaretStaysVisibleIfTheFontGrows() throws Exception {
+		open(new Provider(new byte[1600]), 0, 300);
+		final int offset = view.getVisibleBytes() - 1;
+		onEdt(() -> {
+			view.setCurrentOffset(offset);
+			view.setFontSize(30);
+		});
+		assertTrue(offset < view.getFirstVisibleOffset() + view.getVisibleBytes());
+
+		// The view does not jump to a caret that was not visible before.
+		onEdt(() -> {
+			view.setCurrentOffset(1500);
+			verticalScrollBar().setValue(0);
+			view.setFontSize(12);
+		});
+		assertEquals(0, view.getFirstVisibleOffset());
+	}
+
+	@Test
+	void theArrowsOfTheNumberPadMoveTheCaret() throws Exception {
+		open(new Provider(new byte[64]), 0, 300);
+		key(KeyEvent.VK_KP_DOWN, 0);
+		key(KeyEvent.VK_KP_RIGHT, 0);
+		assertEquals("16 hex second", caret());
+		key(KeyEvent.VK_KP_LEFT, 0);
+		key(KeyEvent.VK_KP_UP, 0);
+		assertEquals("0 hex", caret());
+		key(KeyEvent.VK_KP_DOWN, InputEvent.SHIFT_DOWN_MASK);
+		assertEquals("0+16 from 0", selection());
+	}
 }

@@ -501,7 +501,7 @@ public final class JHexView extends JComponent {
 
 		scrollToCaret();
 
-		m_caret.setVisible(true);
+		m_caret.show();
 
 		repaint();
 	}
@@ -1515,6 +1515,11 @@ public final class JHexView extends JComponent {
 
 		for (final String shift : new String[] { "", "shift " }) {
 
+			// Some systems have separate codes for the arrow keys of the number pad.
+			for (final String arrow : new String[] { "LEFT", "RIGHT", "UP", "DOWN" }) {
+				inputMap.put(KeyStroke.getKeyStroke(shift + "KP_" + arrow), shift + arrow);
+			}
+
 			inputMap.put(KeyStroke.getKeyStroke(shift + "HOME"), shift + "HOME");
 			actionMap.put(shift + "HOME", new RowAction(false));
 
@@ -1658,7 +1663,7 @@ public final class JHexView extends JComponent {
 		setSelectionStart(getCaretPosition(m_baseAddress + position) + digit);
 		scrollToCaret();
 
-		m_caret.setVisible(true);
+		m_caret.show();
 
 		repaint();
 	}
@@ -1841,6 +1846,9 @@ public final class JHexView extends JComponent {
 
 		m_notifiedDataLength = m_dataProvider == null ? 0 : m_dataProvider.getDataLength();
 		m_caretAtRowEnd = false;
+
+		// The user must be able to see where the caret moved.
+		m_caret.show();
 
 		final long offset = getFirstSelectedOffset();
 		final long byteCount = getSelectedByteCount();
@@ -3198,6 +3206,8 @@ public final class JHexView extends JComponent {
 			throw new IllegalArgumentException("Error: Font size must be positive");
 		}
 
+		final boolean caretVisible = isPositionVisible(getCurrentNibble());
+
 		m_font = new Font(getMonospaceFont(), 0, size);
 		setFont(m_font);
 
@@ -3207,6 +3217,10 @@ public final class JHexView extends JComponent {
 		updateHexViewWidth();
 		revalidate();
 		setScrollBarMaximum();
+
+		if (caretVisible) {
+			scrollToCaret();
+		}
 
 		repaint();
 	}
@@ -3803,7 +3817,7 @@ public final class JHexView extends JComponent {
 		}
 
 		public void focusGained(final FocusEvent arg0) {
-			m_caret.setVisible(true);
+			m_caret.show();
 			repaint();
 		}
 
@@ -3921,7 +3935,7 @@ public final class JHexView extends JComponent {
 				dragInAsciiView(x, y);
 			}
 
-			m_caret.setVisible(true);
+			m_caret.show();
 		}
 
 		/**
@@ -3947,6 +3961,9 @@ public final class JHexView extends JComponent {
 		}
 
 		public void mouseDragged(final MouseEvent arg0) {
+
+			// The byte under the mouse is highlighted while dragging, too.
+			mouseMoved(arg0);
 
 			// Only select if the mouse was pressed on data with a button that moves the caret.
 			if (!isEnabled() || m_dataProvider == null || m_selectionClicked || m_dragStartX == -1) {
@@ -4040,7 +4057,7 @@ public final class JHexView extends JComponent {
 
 				if (position != -1) {
 
-					m_caret.setVisible(true);
+					m_caret.show();
 					// Listeners can ask for the current offset, which depends on the active view.
 					if (isInsideHexView(x, y)) {
 						m_activeView = Views.HEX_VIEW;
@@ -4072,7 +4089,7 @@ public final class JHexView extends JComponent {
 
 				if (position != -1) {
 
-					m_caret.setVisible(true);
+					m_caret.show();
 
 					if (m_menuCreator != null) {
 
@@ -4101,8 +4118,18 @@ public final class JHexView extends JComponent {
 				return;
 			}
 
-			final int notches = e.getWheelRotation();
-			scrollToRow(m_firstRow + notches);
+			// The system determines whether the wheel scrolls lines or pages.
+			final boolean pages = e.getScrollType() == MouseWheelEvent.WHEEL_BLOCK_SCROLL;
+
+			if (e.isShiftDown()) {
+				// This is also how trackpads report that they were swiped sideways.
+				m_horizontalScrollbar.setValue(m_horizontalScrollbar.getValue()
+						+ (pages ? e.getWheelRotation() * m_horizontalScrollbar.getBlockIncrement() : e.getUnitsToScroll()));
+			}
+			else {
+				scrollToRow(m_firstRow + (pages ? (long) e.getWheelRotation() * Math.max(1, getNumberOfVisibleRows() - 1)
+						: e.getUnitsToScroll()));
+			}
 		}
 	}
 
@@ -4196,7 +4223,7 @@ public final class JHexView extends JComponent {
 			convertSelection();
 			scrollToCaretColumn();
 
-			m_caret.setVisible(true);
+			m_caret.show();
 			repaint();
 		}
 	}

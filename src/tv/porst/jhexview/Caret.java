@@ -69,6 +69,17 @@ final class Caret {
 	}
 
 	/**
+	 * Shows the caret and starts the time until it disappears again.
+	 */
+	void show() {
+		setVisible(true);
+
+		if (m_timer.isRunning()) {
+			m_timer.restart();
+		}
+	}
+
+	/**
 	 * Starts blinking.
 	 */
 	void start() {
