@@ -1938,7 +1938,7 @@ public final class JHexView extends JComponent {
 
 	/**
 	 * Colorizes a range of bytes on level 0, which is shown on top of all other
-	 * levels. Use the levels only if ranges overlap.
+	 * levels. The new colors replace the colors these bytes had on this level.
 	 *
 	 * @param offset The start offset of the byte range, including the base address.
 	 * @param size The number of bytes in the range.
@@ -1953,7 +1953,8 @@ public final class JHexView extends JComponent {
 
 	/**
 	 * Colorizes a range of bytes in special colors. To keep the default text or
-	 * background color, it is possible to pass null as these colors.
+	 * background color, it is possible to pass null as these colors. The new
+	 * colors replace the colors these bytes had on the same level.
 	 *
 	 * @param level The level of the range, from 0 to 9. If ranges overlap, the lowest level is shown.
 	 * @param offset The start offset of the byte range, including the base address.

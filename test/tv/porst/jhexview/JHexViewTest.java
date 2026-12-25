@@ -2083,4 +2083,21 @@ class JHexViewTest {
 		});
 		assertArrayEquals(pixels(paint(), hexX(0) - 5, 200), waiting);
 	}
+
+	@Test
+	void theNewestColorsAreShown() throws Exception {
+		open(new Provider(new byte[16]), 0, 100);
+		onEdt(() -> {
+			view.colorize(0, 16, null, Color.PINK);
+			view.colorize(4, 2, null, Color.CYAN);
+		});
+		BufferedImage image = paint();
+		assertTrue(count(image, Color.CYAN) > 0);
+		assertTrue(count(image, Color.PINK) > count(image, Color.CYAN));
+
+		onEdt(() -> view.colorize(0, 16, null, Color.ORANGE));
+		image = paint();
+		assertTrue(count(image, Color.ORANGE) > 0);
+		assertEquals(0, count(image, Color.CYAN) + count(image, Color.PINK));
+	}
 }

@@ -5,7 +5,7 @@ import java.awt.Color;
 /**
  * Range of bytes that is shown in special colors.
  */
-public class ColoredRange implements Comparable<ColoredRange> {
+final class ColoredRange {
 
 	private final Color fcolor;
 
@@ -23,18 +23,13 @@ public class ColoredRange implements Comparable<ColoredRange> {
 	 * @param fcolor The text color or null to keep the default.
 	 * @param bgcolor The background color or null to keep the default.
 	 */
-	public ColoredRange(final long start, final long size, final Color fcolor,
+	ColoredRange(final long start, final long size, final Color fcolor,
 			final Color bgcolor) {
 
 		this.start = start;
 		this.size = size;
 		this.fcolor = fcolor;
 		this.bgcolor = bgcolor;
-	}
-
-	@Override
-	public int compareTo(final ColoredRange arg0) {
-		return Long.compare(start, arg0.start);
 	}
 
 	/**
@@ -44,7 +39,7 @@ public class ColoredRange implements Comparable<ColoredRange> {
 	 *
 	 * @return True, if the offset is inside the range. False, otherwise.
 	 */
-	public boolean containsOffset(final long offset) {
+	boolean containsOffset(final long offset) {
 		return offset >= start && offset - start < size;
 	}
 
@@ -53,7 +48,7 @@ public class ColoredRange implements Comparable<ColoredRange> {
 	 *
 	 * @return The background color or null to keep the default.
 	 */
-	public Color getBackgroundColor() {
+	Color getBackgroundColor() {
 		return bgcolor;
 	}
 
@@ -62,7 +57,7 @@ public class ColoredRange implements Comparable<ColoredRange> {
 	 *
 	 * @return The text color or null to keep the default.
 	 */
-	public Color getColor() {
+	Color getColor() {
 		return fcolor;
 	}
 
@@ -71,7 +66,7 @@ public class ColoredRange implements Comparable<ColoredRange> {
 	 *
 	 * @return The number of bytes.
 	 */
-	public long getSize() {
+	long getSize() {
 		return size;
 	}
 
@@ -80,7 +75,7 @@ public class ColoredRange implements Comparable<ColoredRange> {
 	 *
 	 * @return The offset of the first byte.
 	 */
-	public long getStart() {
+	long getStart() {
 		return start;
 	}
 }

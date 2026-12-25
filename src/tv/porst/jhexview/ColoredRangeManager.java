@@ -1,66 +1,51 @@
 package tv.porst.jhexview;
 
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.List;
+import java.util.Map.Entry;
+import java.util.TreeMap;
 
 /**
- * Colored ranges of one level.
+ * Colored ranges of one level. They never overlap because new ranges replace
+ * the older ones below them.
  */
-public final class ColoredRangeManager {
-
-	private final ArrayList<ColoredRange> ranges = new ArrayList<ColoredRange>();
+final class ColoredRangeManager {
 
 	/**
-	 * Adds a range.
+	 * The ranges by the offset of their first byte.
+	 */
+	private final TreeMap<Long, ColoredRange> m_ranges = new TreeMap<Long, ColoredRange>();
+
+	/**
+	 * Adds a range. It replaces the colors that its bytes had before.
 	 *
 	 * @param range The range to add.
 	 */
-	public void addRange(final ColoredRange range) {
-		ranges.add(range);
-		Collections.sort(ranges);
+	void addRange(final ColoredRange range) {
+		removeRange(range.getStart(), range.getSize());
+
+		m_ranges.put(range.getStart(), range);
 	}
 
 	/**
 	 * Removes all ranges.
 	 */
-	public void clear() {
-		ranges.clear();
+	void clear() {
+		m_ranges.clear();
 	}
 
 	/**
-	 * Finds the first range that starts at or after an offset.
+	 * Finds the range that contains an offset.
 	 *
 	 * @param offset The offset.
 	 *
 	 * @return The range or null if there is none.
 	 */
-	public ColoredRange findRange(final long offset) {
+	ColoredRange findRangeWith(final long offset) {
 
-		for (final ColoredRange range : ranges) {
-			if (range.getStart() >= offset) {
-				return range;
-			}
-		}
+		final Entry<Long, ColoredRange> entry = m_ranges.floorEntry(offset);
 
-		return null;
-	}
-
-	/**
-	 * Finds the first range that contains an offset.
-	 *
-	 * @param offset The offset.
-	 *
-	 * @return The range or null if there is none.
-	 */
-	public ColoredRange findRangeWith(final long offset) {
-
-		for (final ColoredRange range : ranges) {
-			if (range.containsOffset(offset)) {
-				return range;
-			}
-		}
-
-		return null;
+		return entry != null && entry.getValue().containsOffset(offset) ? entry.getValue() : null;
 	}
 
 	/**
@@ -76,29 +61,33 @@ public final class ColoredRangeManager {
 	 * @param offset The offset of the first byte of the area.
 	 * @param size The number of bytes in the area.
 	 */
-	public void removeRange(final long offset, final long size) {
+	void removeRange(final long offset, final long size) {
 
 		final long end = getEnd(offset, size);
 
-		for (final ColoredRange range : new ArrayList<ColoredRange>(ranges)) {
+		final List<ColoredRange> affected = new ArrayList<ColoredRange>(m_ranges.subMap(offset, end).values());
+
+		final Entry<Long, ColoredRange> before = m_ranges.lowerEntry(offset);
+
+		if (before != null && before.getValue().containsOffset(offset)) {
+			affected.add(before.getValue());
+		}
+
+		for (final ColoredRange range : affected) {
 
 			final long rangeStart = range.getStart();
 			final long rangeEnd = getEnd(rangeStart, range.getSize());
 
-			if (rangeEnd <= offset || rangeStart >= end) {
-				continue;
-			}
-
-			ranges.remove(range);
+			m_ranges.remove(rangeStart);
 
 			// Keep the parts before and after the removed area.
 			if (rangeStart < offset) {
-				addRange(new ColoredRange(rangeStart, offset - rangeStart,
+				m_ranges.put(rangeStart, new ColoredRange(rangeStart, offset - rangeStart,
 						range.getColor(), range.getBackgroundColor()));
 			}
 
 			if (rangeEnd > end) {
-				addRange(new ColoredRange(end, rangeEnd - end,
+				m_ranges.put(end, new ColoredRange(end, rangeEnd - end,
 						range.getColor(), range.getBackgroundColor()));
 			}
 		}

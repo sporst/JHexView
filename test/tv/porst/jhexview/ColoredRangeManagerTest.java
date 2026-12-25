@@ -3,9 +3,10 @@ package tv.porst.jhexview;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
+import java.util.Arrays;
+import java.util.Random;
 
 import org.junit.jupiter.api.Test;
 
@@ -96,11 +97,30 @@ class ColoredRangeManagerTest {
 		assertEquals(expected(10, 20), coverage());
 	}
 
+	/** Compares random changes with an array that holds the color of every byte. */
 	@Test
-	void comparesOffsetsMoreThanAnIntApart() {
-		final ColoredRange low = new ColoredRange(0, 1, null, null);
-		final ColoredRange high = new ColoredRange(0x80000000L, 1, null, null);
-		assertTrue(low.compareTo(high) < 0);
-		assertTrue(high.compareTo(low) > 0);
+	void newRangesReplaceOlderRanges() {
+		final Random random = new Random(1);
+		for (int run = 0; run < 200; run++) {
+			manager.clear();
+			final Color[] colors = new Color[40];
+			for (int i = 0; i < 20; i++) {
+				final int start = random.nextInt(colors.length);
+				final int size = 1 + random.nextInt(colors.length - start);
+				if (random.nextInt(4) == 0) {
+					manager.removeRange(start, size);
+					Arrays.fill(colors, start, start + size, null);
+				}
+				else {
+					final Color color = new Color(i + 1);
+					manager.addRange(new ColoredRange(start, size, color, null));
+					Arrays.fill(colors, start, start + size, color);
+				}
+				for (int offset = 0; offset < colors.length; offset++) {
+					final ColoredRange range = manager.findRangeWith(offset);
+					assertEquals(colors[offset], range == null ? null : range.getColor());
+				}
+			}
+		}
 	}
 }

@@ -148,7 +148,7 @@ hexView.colorize(offset, size, Color.BLACK, Color.ORANGE);
 hexView.uncolorize(offset, size);
 ```
 
-If ranges overlap, pass a level from 0 to 9 as the first argument. The lowest level is shown on top.
+If ranges overlap, the newest colors are shown. To color and uncolor independent layers, pass a level from 0 to 9 as the first argument. The lowest level is shown on top.
 
 To color bytes by their value or offset, set a rule. It returns `null` for bytes that keep the default colors:
 
