@@ -1,44 +1,19 @@
 package tv.porst.jhexview;
 
-import java.awt.Color;
-
 /**
  * Rule that colors individual bytes, for example depending on their value.
  */
+@FunctionalInterface
 public interface IColormap {
 
 	/**
-	 * Determines whether the byte at the given index should be
-	 * colored or not.
+	 * Returns the colors of a byte. This method is called for every visible byte
+	 * each time the hex view is drawn, so it should be fast.
 	 *
-	 * @param data The bytes that are currently visible in the hex view, not all of its data.
-	 * @param index The index of the byte in question in the data array. This is not its offset in the hex view.
+	 * @param offset The offset of the byte, including the base address.
+	 * @param value The value of the byte, from 0 to 255.
 	 *
-	 * @return True if the byte should be colored. False, otherwise.
+	 * @return The colors or null to keep the default colors.
 	 */
-	boolean colorize(final byte[] data, final long index);
-
-	/**
-	 * Returns the background color that should be used to color
-	 * the byte at the given index.
-	 *
-	 * @param data The bytes that are currently visible in the hex view, not all of its data.
-	 * @param index The index of the byte in question in the data array. This is not its offset in the hex view.
-	 *
-	 * @return The background color to be used by that byte. Null, if
-	 * the default background color should be used.
-	 */
-	Color getBackgroundColor(final byte[] data, final long index);
-
-	/**
-	 * Returns the foreground color that should be used to color
-	 * the byte at the given index.
-	 *
-	 * @param data The bytes that are currently visible in the hex view, not all of its data.
-	 * @param index The index of the byte in question in the data array. This is not its offset in the hex view.
-	 *
-	 * @return The foreground color to be used by that byte. Null, if
-	 * the default foreground color should be used.
-	 */
-	Color getForegroundColor(final byte[] data, final long index);
+	ByteColors getColors(long offset, int value);
 }

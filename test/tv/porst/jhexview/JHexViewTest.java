@@ -371,19 +371,7 @@ class JHexViewTest {
 		onEdt(() -> {
 			view.setFontColorHexView1(Color.MAGENTA);
 			view.setFontColorHexView2(Color.MAGENTA);
-			view.setColormap(new IColormap() {
-				public boolean colorize(final byte[] data, final long offset) {
-					return true;
-				}
-
-				public Color getBackgroundColor(final byte[] data, final long offset) {
-					return Color.CYAN;
-				}
-
-				public Color getForegroundColor(final byte[] data, final long offset) {
-					return null;
-				}
-			});
+			view.setColormap((offset, value) -> ByteColors.background(Color.CYAN));
 		});
 		final BufferedImage image = paint();
 		assertTrue(count(image, Color.CYAN) > 0);
@@ -657,19 +645,8 @@ class JHexViewTest {
 
 	@Test
 	void colormapsColorTheSameBytesInBothViewsIfBytesAreFlipped() throws Exception {
-		final IColormap colormap = new IColormap() {
-			public boolean colorize(final byte[] data, final long offset) {
-				return data[(int) offset] == 'a' || data[(int) offset] == 'e';
-			}
-
-			public Color getBackgroundColor(final byte[] data, final long offset) {
-				return data[(int) offset] == 'a' ? Color.CYAN : Color.PINK;
-			}
-
-			public Color getForegroundColor(final byte[] data, final long offset) {
-				return Color.RED;
-			}
-		};
+		final IColormap colormap = (offset, value) -> value == 'a' ? ByteColors.of(Color.RED, Color.CYAN)
+				: value == 'e' ? ByteColors.of(Color.RED, Color.PINK) : null;
 		final int[][] actual = draw(TEXT, true, () -> view.setColormap(colormap));
 		assertArrayEquals(draw(FLIPPED_TEXT, false, () -> view.setColormap(colormap))[0], actual[0]);
 		assertArrayEquals(draw(TEXT, false, () -> view.setColormap(colormap))[1], actual[1]);
@@ -1588,5 +1565,47 @@ class JHexViewTest {
 				view.clearData();
 			});
 		}
+	}
+
+	@Test
+	void colorRulesGetTheOffsetAndTheUnsignedValue() throws Exception {
+		for (final boolean flip : new boolean[] { false, true }) {
+			final byte[] bytes = new byte[16 * 100];
+			for (int i = 0; i < bytes.length; i++) {
+				bytes[i] = (byte) (i * 7);
+			}
+			open(null, 0, 150);
+			final Set<Long> offsets = new HashSet<Long>();
+			final List<String> wrong = new ArrayList<String>();
+			onEdt(() -> {
+				view.setBytesPerColumn(4);
+				view.setFlipBytes(flip);
+				view.setData(bytes, 0x1000);
+				view.setColormap((offset, value) -> {
+					offsets.add(offset);
+					if (value != (offset - 0x1000) * 7 % 256) {
+						wrong.add(offset + ": " + value);
+					}
+					return null;
+				});
+				view.gotoOffset(0x1000 + 16 * 50); // The rule gets real offsets after scrolling, too.
+			});
+			offsets.clear();
+			paint();
+			assertEquals(new ArrayList<String>(), wrong);
+			assertEquals(view.getVisibleBytes(), offsets.size());
+			assertTrue(offsets.contains(view.getFirstVisibleOffset()));
+			onEdt(view::dispose);
+		}
+	}
+
+	@Test
+	void undefinedDataIsNotColored() throws Exception {
+		open(new Provider(new byte[16]), 0, 100);
+		onEdt(() -> {
+			view.setColormap((offset, value) -> ByteColors.background(Color.CYAN));
+			view.setDefinitionStatus(DefinitionStatus.UNDEFINED);
+		});
+		assertEquals(0, count(paint(), Color.CYAN));
 	}
 }

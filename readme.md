@@ -144,26 +144,14 @@ public final class FileDataProvider implements IDataProvider {
 
 `colorize()` colors a fixed range. The first argument is a level from 0 to 9; if ranges overlap, the lowest level wins.
 
-To color bytes by their value, set an `IColormap`. It receives the bytes that are currently visible and an index into them:
+To color bytes by their value or offset, set a rule. It returns `null` for bytes that keep the default colors:
 
 ```java
-// Gray out zero bytes.
-hexView.setColormap(new IColormap() {
-	@Override
-	public boolean colorize(final byte[] visibleData, final long index) {
-		return visibleData[(int) index] == 0;
-	}
-
-	@Override
-	public Color getForegroundColor(final byte[] visibleData, final long index) {
-		return Color.LIGHT_GRAY;
-	}
-
-	@Override
-	public Color getBackgroundColor(final byte[] visibleData, final long index) {
-		return null; // Keep the default.
-	}
-});
+// Gray out zero bytes and highlight everything that is not ASCII.
+hexView.setColormap((offset, value) ->
+	value == 0 ? ByteColors.text(Color.LIGHT_GRAY)
+	: value > 127 ? ByteColors.background(Color.PINK)
+	: null);
 ```
 
 ### Context menus and selection

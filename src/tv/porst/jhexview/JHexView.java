@@ -554,22 +554,16 @@ public final class JHexView extends JComponent {
 
 								g.setColor(range.getColor() != null ? range.getColor() : m_fontColorAscii);
 							}
-							else if (m_colormap != null && m_colormap.colorize(data, i)) {
+							else {
 
-								final Color backgroundColor = m_colormap.getBackgroundColor(data, i);
-								final Color foregroundColor = m_colormap.getForegroundColor(data, i);
+								final ByteColors colors = getByteColors(currentOffset, data, i);
 
-								if (backgroundColor != null) {
-
-									g.setColor(backgroundColor);
+								if (colors != null && colors.getBackgroundColor() != null) {
+									g.setColor(colors.getBackgroundColor());
 									g.fillRect(x, y - m_charHeight, m_charWidth, m_charHeight + 2);
 								}
 
-								g.setColor(foregroundColor != null ? foregroundColor : m_fontColorAscii);
-							}
-							else {
-								// Choose the right color for the ASCII view
-								g.setColor(m_fontColorAscii);
+								g.setColor(colors != null && colors.getTextColor() != null ? colors.getTextColor() : m_fontColorAscii);
 							}
 
 				}
@@ -790,21 +784,14 @@ public final class JHexView extends JComponent {
 					g.setColor(range.getColor() != null ? range.getColor() : (evenColumn ? m_fontColorHex1 : m_fontColorHex2));
 				}
 				else {
-					if (m_colormap != null && m_colormap.colorize(data, dataPosition)) {
-						final Color backgroundColor = m_colormap.getBackgroundColor(data, dataPosition);
-						final Color foregroundColor = m_colormap.getForegroundColor(data, dataPosition);
+					final ByteColors colors = getByteColors(dataOffset, data, dataPosition);
 
-						if (backgroundColor != null) {
-							g.setColor(backgroundColor);
-							g.fillRect(x, y - m_charHeight, 2 * m_charWidth, m_charHeight + 2);
-						}
+					if (colors != null && colors.getBackgroundColor() != null) {
+						g.setColor(colors.getBackgroundColor());
+						g.fillRect(x, y - m_charHeight, 2 * m_charWidth, m_charHeight + 2);
+					}
 
-						g.setColor(foregroundColor != null ? foregroundColor : (evenColumn ? m_fontColorHex1 : m_fontColorHex2));
-					}
-					else {
-						// Choose the right color for the hex view
-						g.setColor(evenColumn ? m_fontColorHex1 : m_fontColorHex2);
-					}
+					g.setColor(colors != null && colors.getTextColor() != null ? colors.getTextColor() : (evenColumn ? m_fontColorHex1 : m_fontColorHex2));
 				}
 			}
 			else {
@@ -1011,6 +998,19 @@ public final class JHexView extends JComponent {
 		final int y = m_paddingTop - m_charHeight + row * m_rowHeight;
 
 		return new Rectangle(x, y, m_charWidth, m_charHeight);
+	}
+
+	/**
+	 * Returns the colors of a byte according to the rule of the program.
+	 *
+	 * @param offset The offset of the byte.
+	 * @param data The visible data or null if the data is undefined.
+	 * @param index The index of the byte in the visible data.
+	 *
+	 * @return The colors or null to use the default colors.
+	 */
+	private ByteColors getByteColors(final long offset, final byte[] data, final int index) {
+		return m_colormap == null || data == null ? null : m_colormap.getColors(offset, data[index] & 0xFF);
 	}
 
 	/**
