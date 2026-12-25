@@ -18,19 +18,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-    defaults:
-      run:
-        working-directory: JHexView
     steps:
       - uses: actions/checkout@v7
-        with:
-          path: JHexView
-
-      # JHexView is compiled together with splib, which must be next to it.
-      - uses: actions/checkout@v7
-        with:
-          repository: sporst/splib
-          path: splib
 
       # The runners come with Java 21, so nothing has to be downloaded.
       - name: Select Java 21
@@ -46,7 +35,7 @@ jobs:
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('JHexView/build.gradle', 'JHexView/gradle/wrapper/gradle-wrapper.properties') }}
+          key: gradle-${{ runner.os }}-${{ hashFiles('build.gradle', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
 
       # Without a daemon, no files are in use when the cache is saved.
@@ -56,5 +45,5 @@ jobs:
         if: failure()
         with:
           name: test-report-${{ matrix.os }}
-          path: JHexView/build/reports/tests/test
+          path: build/reports/tests/test
           if-no-files-found: ignore

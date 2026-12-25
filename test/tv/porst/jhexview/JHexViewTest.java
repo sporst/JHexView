@@ -1317,7 +1317,7 @@ class JHexViewTest {
 	}
 
 	private boolean isCaretBlinking() throws Exception {
-		return ((Timer) field(field(view, "m_caret"), "m_caretTimer")).isRunning();
+		return ((Timer) field(field(view, "m_caret"), "m_timer")).isRunning();
 	}
 
 	@Test
@@ -1698,5 +1698,20 @@ class JHexViewTest {
 			assertThrows(IllegalArgumentException.class, () -> view.uncolorize(level, 0, 1));
 			assertThrows(IllegalArgumentException.class, () -> view.uncolorizeAll(level));
 		}
+	}
+
+	@Test
+	void onlyHexDigitsChangeTheDataInTheHexView() throws Exception {
+		final byte[] bytes = new byte[2];
+		open(new Provider(bytes), 0, 300);
+		for (final char c : new char[] { 'g', 'Z', ' ', '-', KeyEvent.CHAR_UNDEFINED }) {
+			type(c);
+		}
+		assertArrayEquals(new byte[2], bytes);
+		assertEquals(0, view.getCurrentOffset());
+		for (final char c : "aF09".toCharArray()) {
+			type(c);
+		}
+		assertArrayEquals(new byte[] { (byte) 0xAF, 0x09 }, bytes);
 	}
 }

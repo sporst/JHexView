@@ -6,6 +6,7 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GraphicsEnvironment;
 import java.awt.KeyboardFocusManager;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
@@ -38,11 +39,6 @@ import javax.swing.JPopupMenu;
 import javax.swing.JScrollBar;
 import javax.swing.KeyStroke;
 import javax.swing.Timer;
-
-import tv.porst.splib.convert.ConvertHelpers;
-import tv.porst.splib.gui.GuiHelpers;
-import tv.porst.splib.gui.caret.ICaretListener;
-import tv.porst.splib.gui.caret.JCaret;
 
 
 /**
@@ -103,7 +99,7 @@ public final class JHexView extends JComponent {
 	/**
 	 * Font used to draw the data.
 	 */
-	private Font m_font = new Font(GuiHelpers.getMonospaceFont(), 0, 12);
+	private Font m_font = new Font(getMonospaceFont(), 0, 12);
 
 	/**
 	 * Currently selected position. Note that this field
@@ -249,9 +245,10 @@ public final class JHexView extends JComponent {
 	private final Color m_disabledColor = Color.GRAY;
 
 	/**
-	 * Blinking caret of the component.
+	 * Blinking caret of the component. It only blinks while the component is part
+	 * of a window.
 	 */
-	private JCaret m_caret = new JCaret();
+	private final Caret m_caret = new Caret(this::repaint);
 
 	/**
 	 * Left-padding of the hex view in pixels.
@@ -413,9 +410,6 @@ public final class JHexView extends JComponent {
 		// Set the initial font
 		setFont(m_font);
 
-		// The caret only blinks while the component is part of a window.
-		m_caret.stop();
-
 		initListeners();
 
 		initHotkeys();
@@ -534,7 +528,7 @@ public final class JHexView extends JComponent {
 
 				char c = (char) (data[i] & 0xFF);
 
-				c = ConvertHelpers.isPrintableCharacter(c) ? c : '.';
+				c = isPrintableCharacter(c) ? c : '.';
 
 				final String dataString = String.valueOf(c);
 
@@ -1419,7 +1413,6 @@ public final class JHexView extends JComponent {
 		addComponentListener(m_listener);
 		addKeyListener(m_listener);
 
-		m_caret.addCaretListener(m_listener);
 	}
 
 	/**
@@ -1451,6 +1444,37 @@ public final class JHexView extends JComponent {
 
 		// The empty rows after the data have offsets, too.
 		return m_baseAddress > MAX_SIZE_32BIT - dataLength - getMaximumVisibleBytes();
+	}
+
+	/**
+	 * Returns the name of the font that is used to draw all data.
+	 *
+	 * @return The name of a font whose characters all have the same width.
+	 */
+	private static String getMonospaceFont() {
+
+		for (final Font font : GraphicsEnvironment.getLocalGraphicsEnvironment().getAllFonts()) {
+			if (font.getName().equals("Courier New")) {
+				return "Courier New";
+			}
+		}
+
+		return Font.MONOSPACED;
+	}
+
+	/**
+	 * Determines whether a character can be shown.
+	 *
+	 * @param c The character.
+	 *
+	 * @return True, if the character is visible or a space. False, otherwise.
+	 */
+	private static boolean isPrintableCharacter(final char c) {
+
+		final Character.UnicodeBlock block = Character.UnicodeBlock.of(c);
+
+		return !Character.isISOControl(c) && c != KeyEvent.CHAR_UNDEFINED
+				&& block != null && block != Character.UnicodeBlock.SPECIALS;
 	}
 
 	/**
@@ -1934,8 +1958,6 @@ public final class JHexView extends JComponent {
 			m_dataProvider.removeListener(m_listener);
 		}
 
-		m_caret.removeListener(m_listener);
-
 		m_caret.stop();
 
 		if (m_updateTimer != null) {
@@ -1951,12 +1973,7 @@ public final class JHexView extends JComponent {
 
 		super.addNotify();
 
-		// A stopped caret can't be started again.
-		m_caret.removeListener(m_listener);
-		m_caret.stop();
-
-		m_caret = new JCaret();
-		m_caret.addCaretListener(m_listener);
+		m_caret.start();
 
 		if (m_waitingForData && m_updateTimer != null) {
 			m_updateTimer.start();
@@ -2776,7 +2793,7 @@ public final class JHexView extends JComponent {
 			throw new IllegalArgumentException("Error: Font size must be positive");
 		}
 
-		m_font = new Font(GuiHelpers.getMonospaceFont(), 0, size);
+		m_font = new Font(getMonospaceFont(), 0, size);
 		setFont(m_font);
 
 		// The proportions of the hex window change significantly.
@@ -2987,7 +3004,7 @@ public final class JHexView extends JComponent {
 	 * @author sp
 	 *
 	 */
-	private class InternalListener implements AdjustmentListener, MouseListener, MouseMotionListener, FocusListener, ICaretListener, IDataChangedListener, ComponentListener, KeyListener, MouseWheelListener {
+	private class InternalListener implements AdjustmentListener, MouseListener, MouseMotionListener, FocusListener, IDataChangedListener, ComponentListener, KeyListener, MouseWheelListener {
 
 		/**
 		 * Returns the first selected nibble or the nibble at the caret if
@@ -3109,10 +3126,6 @@ public final class JHexView extends JComponent {
 			repaint();
 		}
 
-		public void caretStatusChanged(final JCaret source) {
-			repaint();
-		}
-
 		public void componentHidden(final ComponentEvent arg0) {
 		}
 
@@ -3152,13 +3165,13 @@ public final class JHexView extends JComponent {
 
 			if (m_activeView == Views.HEX_VIEW) {
 
-				if (m_dataProvider.isEditable() && ConvertHelpers.isHexCharacter(arg0.getKeyChar())) {
+				if (m_dataProvider.isEditable()) {
 					keyPressedInHexView(arg0);
 				}
 			}
 			else {
 
-				if (m_dataProvider.isEditable() && ConvertHelpers.isPrintableCharacter(arg0.getKeyChar())) {
+				if (m_dataProvider.isEditable() && isPrintableCharacter(arg0.getKeyChar())) {
 					keyPressedInAsciiView(arg0);
 				}
 			}

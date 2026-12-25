@@ -4,26 +4,18 @@ plugins {
 
 group = 'tv.porst'
 
-// splib is not published anywhere, so it is compiled from a source checkout.
-// By default that is a directory next to this one; override it with
-// -PsplibDir=/path/to/splib.
-def splibDir = file(findProperty('splibDir') ?: '../splib')
-
 repositories {
 	mavenCentral()
 }
 
 sourceSets {
-	splib {
-		java.srcDirs = [new File(splibDir, 'src')]
-	}
 	main {
 		java.srcDirs = ['src']
 	}
 	sample {
 		java.srcDirs = ['sample']
-		compileClasspath += sourceSets.main.output + sourceSets.splib.output
-		runtimeClasspath += sourceSets.main.output + sourceSets.splib.output
+		compileClasspath += sourceSets.main.output
+		runtimeClasspath += sourceSets.main.output
 	}
 	test {
 		java.srcDirs = ['test']
@@ -31,7 +23,6 @@ sourceSets {
 }
 
 dependencies {
-	api sourceSets.splib.output
 	testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
@@ -43,15 +34,6 @@ tasks.withType(JavaCompile).configureEach {
 	options.compilerArgs << '-Xlint:-options'
 }
 
-tasks.named('compileSplibJava') {
-	def dir = splibDir
-	doFirst {
-		if (!new File(dir, 'src').isDirectory()) {
-			throw new GradleException("splib not found at ${dir}. Clone https://github.com/sporst/splib there or pass -PsplibDir=<path>.")
-		}
-	}
-}
-
 test {
 	useJUnitPlatform()
 	systemProperty 'java.awt.headless', 'true'
@@ -59,16 +41,6 @@ test {
 
 tasks.named('check') {
 	dependsOn 'sampleClasses'
-}
-
-// The splib classes JHexView needs at runtime.
-tasks.register('splibJar', Jar) {
-	archiveBaseName = 'splib'
-	from sourceSets.splib.output
-}
-
-tasks.named('assemble') {
-	dependsOn 'splibJar'
 }
 
 tasks.register('runSample', JavaExec) {

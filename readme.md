@@ -18,18 +18,16 @@ A Swing component for displaying and editing binary data in Java applications su
 
 - Java 8 or newer to use the component
 - A JDK that can run Gradle 8.14 and compile for Java 8 to build it (tested with JDK 21)
-- [splib](https://github.com/sporst/splib), a small helper library
 
 ## Try it
 
 ```sh
-git clone https://github.com/sporst/splib
 git clone https://github.com/sporst/JHexView
 cd JHexView
 ./gradlew runSample
 ```
 
-On Windows, use `gradlew.bat` instead of `./gradlew`. If splib is not next to JHexView, add `-PsplibDir=/path/to/splib`.
+On Windows, use `gradlew.bat` instead of `./gradlew`.
 
 ## Installation
 
@@ -39,7 +37,7 @@ JHexView is not published to a Maven repository. Build it from source:
 ./gradlew build
 ```
 
-Then add both `build/libs/jhexview.jar` and `build/libs/splib.jar` to the classpath of your application.
+Then add `build/libs/jhexview.jar` to the classpath of your application. It has no dependencies.
 
 ## Usage
 
