@@ -72,6 +72,11 @@ public final class JHexView extends JComponent {
 	private static final int NIBBLES_PER_BYTE = 2;
 
 	/**
+	 * Number of offsets that fit into 8 digits.
+	 */
+	private static final long MAX_SIZE_32BIT = 1L << 32;
+
+	/**
 	 * Maximum number of steps of the vertical scroll bar.
 	 */
 	private static final int MAX_SCROLL_STEPS = 1 << 30;
@@ -286,9 +291,9 @@ public final class JHexView extends JComponent {
 	private IMenuCreator m_menuCreator;
 
 	/**
-	 * Current addressing mode (32bit or 64bit)
+	 * Current addressing mode (automatic, 32bit or 64bit)
 	 */
-	private AddressMode m_addressMode = AddressMode.BIT32;
+	private AddressMode m_addressMode = AddressMode.AUTO;
 
 	/**
 	 * Width of the offset view part of the component.
@@ -873,7 +878,7 @@ public final class JHexView extends JComponent {
 
 		final int bytesToDraw = getMaximumVisibleBytes();
 
-		final String formatString = m_addressMode == AddressMode.BIT32 ? "%08X" : "%016X";
+		final String formatString = isAddressMode64() ? "%016X" : "%08X";
 
 		// Iterate over the data and print the offsets
 		for (int i = 0; i < bytesToDraw; i += m_bytesPerRow) {
@@ -1421,6 +1426,23 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Determines whether offsets are shown with 16 digits.
+	 *
+	 * @return True, if offsets have 16 digits. False, if they have 8 digits.
+	 */
+	private boolean isAddressMode64() {
+
+		if (m_addressMode != AddressMode.AUTO) {
+			return m_addressMode == AddressMode.BIT64;
+		}
+
+		final long dataLength = m_dataProvider == null ? 0 : m_dataProvider.getDataLength();
+
+		// The empty rows after the data have offsets, too.
+		return m_baseAddress > MAX_SIZE_32BIT - dataLength - getMaximumVisibleBytes();
+	}
+
+	/**
 	 * Determines whether data to be displayed is available.
 	 *
 	 * @return True, if data is available. False, otherwise.
@@ -1549,6 +1571,15 @@ public final class JHexView extends JComponent {
 	 */
 	private void setScrollBarMaximum() {
 
+		// The size of the data can change the number of digits of the offsets.
+		final int oldOffsetViewWidth = m_offsetViewWidth;
+
+		updateOffsetViewWidth();
+
+		if (m_offsetViewWidth != oldOffsetViewWidth) {
+			updatePreferredSize();
+		}
+
 		if (m_dataProvider == null) {
 			m_firstRow = 0;
 			m_lastFirstRow = 0;
@@ -1655,7 +1686,7 @@ public final class JHexView extends JComponent {
 	 * currently selected address mode.
 	 */
 	private void updateOffsetViewWidth() {
-		final int addressBytes = m_addressMode == AddressMode.BIT32 ? 8 : 16;
+		final int addressBytes = isAddressMode64() ? 16 : 8;
 		m_offsetViewWidth = PADDING_OFFSETVIEW + m_charWidth * addressBytes;
 	}
 
@@ -2371,6 +2402,8 @@ public final class JHexView extends JComponent {
 		}
 
 		this.m_baseAddress = baseAddress;
+
+		setScrollBarMaximum();
 
 		repaint();
 	}
@@ -3412,10 +3445,13 @@ public final class JHexView extends JComponent {
 
 	/**
 	 * Enumeration that is used to switch the output format
-	 * of the offsets between 32 bit mode and 64 bit mode.
+	 * of the offsets between 32 bit mode and 64 bit mode. The default is AUTO.
 	 *
 	 */
 	public enum AddressMode {
+		/** Offsets with 8 digits if all visible offsets fit, otherwise with 16 digits. */
+		AUTO,
+
 		/** Offsets with 8 digits. */
 		BIT32,
 

@@ -310,7 +310,8 @@ class JHexViewTest {
 			onEdt(() -> { });
 			assertEquals(first - 32, view.getFirstVisibleOffset());
 
-			// Clicks hit the right byte.
+			// Clicks hit the right byte. asciiX() expects offsets with 8 digits.
+			onEdt(() -> view.setAddressMode(JHexView.AddressMode.BIT32));
 			paint();
 			mouse(MouseEvent.MOUSE_PRESSED, asciiX(3), 12);
 			assertEquals(first - 32 + 3, view.getCurrentOffset());
@@ -1607,5 +1608,68 @@ class JHexViewTest {
 			view.setDefinitionStatus(DefinitionStatus.UNDEFINED);
 		});
 		assertEquals(0, count(paint(), Color.CYAN));
+	}
+
+	/** Returns whether the offsets have 16 digits, by the space they need. */
+	private boolean hasLongOffsets(final int hexViewWidth) {
+		final int asciiViewWidth = 10 + 16 * charWidth() + 10;
+		final int offsetViewWidth = view.getPreferredSize().width - hexViewWidth - asciiViewWidth
+				- verticalScrollBar().getPreferredSize().width;
+		assertEquals(0, (offsetViewWidth - 20) % (8 * charWidth()));
+		return (offsetViewWidth - 20) / charWidth() == 16;
+	}
+
+	@Test
+	void offsetsGetMoreDigitsIfTheyDoNotFit() throws Exception {
+		final long limit = 1L << 32;
+		open(new Provider(new byte[64]), 0, 300);
+		final int hexViewWidth = view.getHexViewWidth();
+		assertFalse(hasLongOffsets(hexViewWidth));
+
+		onEdt(() -> view.setBaseAddress(limit));
+		assertTrue(hasLongOffsets(hexViewWidth));
+		onEdt(() -> view.setBaseAddress(0x1000));
+		assertFalse(hasLongOffsets(hexViewWidth));
+
+		// The empty rows after the data must fit, too.
+		onEdt(() -> view.setBaseAddress(limit - 64));
+		assertTrue(hasLongOffsets(hexViewWidth));
+		onEdt(() -> view.setBaseAddress(Long.MAX_VALUE - 64));
+		assertTrue(hasLongOffsets(hexViewWidth));
+
+		onEdt(() -> view.setBaseAddress(0));
+		onEdt(() -> view.setData(new Provider(limit + 1)));
+		assertTrue(hasLongOffsets(hexViewWidth));
+		assertEquals(JHexView.AddressMode.AUTO, view.getAddressMode());
+
+		// The program can choose.
+		onEdt(() -> view.setAddressMode(JHexView.AddressMode.BIT32));
+		assertFalse(hasLongOffsets(hexViewWidth));
+		onEdt(() -> view.setData(new Provider(new byte[64])));
+		onEdt(() -> view.setAddressMode(JHexView.AddressMode.BIT64));
+		assertTrue(hasLongOffsets(hexViewWidth));
+	}
+
+	@Test
+	void offsetsGetMoreDigitsIfTheDataGrows() throws Exception {
+		final long[] size = { 64 };
+		final class Growing extends AbstractDataProvider {
+			@Override
+			public byte[] getData(final long offset, final int length) {
+				return new byte[length];
+			}
+
+			@Override
+			public long getDataLength() {
+				return size[0];
+			}
+		}
+		final Growing provider = new Growing();
+		open(provider, 0, 300);
+		final int hexViewWidth = view.getHexViewWidth();
+		assertFalse(hasLongOffsets(hexViewWidth));
+		size[0] = 1L << 33;
+		onEdt(provider::notifyDataChanged);
+		assertTrue(hasLongOffsets(hexViewWidth));
 	}
 }

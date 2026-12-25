@@ -99,6 +99,8 @@ hexView.setData(data, 0x400000);
 
 For custom data providers, call `hexView.setBaseAddress()`. The offsets passed to a data provider always start at 0.
 
+Offsets are shown with 8 digits, or with 16 if they do not fit. Call `hexView.setAddressMode()` to always use one of them.
+
 ### Custom data providers
 
 Implement `IDataProvider` to show data that is not in an array. Data that never changes only needs two methods. This provider shows files of any size without loading them into memory:
@@ -138,7 +140,6 @@ public final class FileDataProvider implements IDataProvider {
 - **Data that changes:** extend `AbstractDataProvider` and call `notifyDataChanged()` after every change.
 - **Editing:** return `true` from `isEditable()` and implement `setData()`.
 - **Loading on demand:** return `false` from `hasData()` while data is missing. The view asks again every second for as long as `keepTrying()` returns `true`.
-- **More than 4 GB:** call `hexView.setAddressMode(AddressMode.BIT64)` so that the offsets fit.
 
 ### Coloring
 
