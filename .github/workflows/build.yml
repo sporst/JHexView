@@ -1,0 +1,60 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      # Fonts differ between the systems, so always test all of them.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        working-directory: JHexView
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: JHexView
+
+      # JHexView is compiled together with splib, which must be next to it.
+      - uses: actions/checkout@v7
+        with:
+          repository: sporst/splib
+          path: splib
+
+      # The runners come with Java 21, so nothing has to be downloaded.
+      - name: Select Java 21
+        shell: bash
+        run: |
+          java_home="${JAVA_HOME_21_X64:-$JAVA_HOME_21_arm64}"
+          test -n "$java_home"
+          echo "JAVA_HOME=$java_home" >> "$GITHUB_ENV"
+
+      # Maven Central limits the number of downloads from the shared runners.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('JHexView/build.gradle', 'JHexView/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      # Without a daemon, no files are in use when the cache is saved.
+      - run: ./gradlew --no-daemon build
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: test-report-${{ matrix.os }}
+          path: JHexView/build/reports/tests/test
+          if-no-files-found: ignore
