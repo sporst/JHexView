@@ -1880,12 +1880,12 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
-	 * Returns a a flag that indicates whether the bytes inside a column
+	 * Returns a flag that indicates whether the bytes inside a column
 	 * are flipped or not.
 	 *
 	 * @return True, if the bytes are flipped. False, otherwise.
 	 */
-	public boolean doFlipBytes() {
+	public boolean isFlipBytes() {
 		return m_flipBytes;
 	}
 

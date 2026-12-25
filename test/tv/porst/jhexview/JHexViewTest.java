@@ -709,7 +709,7 @@ class JHexViewTest {
 		onEdt(() -> {
 			view.setSelectionLength(0);
 			// Flipping columns of four bytes inverts the lowest two bits.
-			view.setCurrentOffset(0x1000 + (view.doFlipBytes() ? startNibble / 2 ^ 3 : startNibble / 2));
+			view.setCurrentOffset(0x1000 + (view.isFlipBytes() ? startNibble / 2 ^ 3 : startNibble / 2));
 			if (startNibble % 2 == 1) {
 				view.getActionMap().get("RIGHT").actionPerformed(new ActionEvent(view, 0, "RIGHT"));
 			}
