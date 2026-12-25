@@ -448,11 +448,6 @@ public final class JHexView extends JComponent {
 		initHotkeys();
 
 		initScrollbar();
-
-		calculateSizes();
-
-		updateOffsetViewWidth();
-		updateHexViewWidth();
 	}
 
 	/**
@@ -1153,15 +1148,22 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
-	 * Returns the character size of a single character on
-	 * the given graphics context.
+	 * Returns the width of the widest character on the given graphics context.
 	 *
 	 * @param g The graphics context.
 	 *
-	 * @return The size of a single character.
+	 * @return The width that is used for every character.
 	 */
 	private int getCharacterWidth(final Graphics g) {
-		return (int) g.getFontMetrics().getStringBounds("0", g).getWidth();
+
+		int width = 1;
+
+		// If the characters have different widths, there must be space for all of them.
+		for (char c = '!'; c <= '~'; c++) {
+			width = Math.max(width, (int) g.getFontMetrics().getStringBounds(String.valueOf(c), g).getWidth());
+		}
+
+		return width;
 	}
 
 	/**
@@ -3194,22 +3196,24 @@ public final class JHexView extends JComponent {
 
 
 	/**
-	 * Sets the size of the font that is used to draw all data.
+	 * Sets the font that is used to draw all data. Fonts whose characters all have
+	 * the same width look best. The width of the hex view is calculated again.
 	 *
-	 * @param size The size of the font that is used to draw all data.
+	 * @param font The new font.
 	 *
-	 * @throws IllegalArgumentException Thrown if the new font size is smaller than 1.
+	 * @throws NullPointerException Thrown if the font is null.
 	 */
-	public void setFontSize(final int size) {
+	@Override
+	public void setFont(final Font font) {
 
-		if (size <= 0) {
-			throw new IllegalArgumentException("Error: Font size must be positive");
+		if (font == null) {
+			throw new NullPointerException("Error: Font can't be null");
 		}
 
 		final boolean caretVisible = isPositionVisible(getCurrentNibble());
 
-		m_font = new Font(getMonospaceFont(), 0, size);
-		setFont(m_font);
+		m_font = font;
+		super.setFont(font);
 
 		calculateSizes();
 
@@ -3224,6 +3228,24 @@ public final class JHexView extends JComponent {
 
 		repaint();
 	}
+
+	/**
+	 * Sets the size of the font that is used to draw all data. The width of the
+	 * hex view is calculated again.
+	 *
+	 * @param size The size of the font that is used to draw all data.
+	 *
+	 * @throws IllegalArgumentException Thrown if the new font size is smaller than 1.
+	 */
+	public void setFontSize(final int size) {
+
+		if (size <= 0) {
+			throw new IllegalArgumentException("Error: Font size must be positive");
+		}
+
+		setFont(m_font.deriveFont((float) size));
+	}
+
 
 	/**
 	 * Sets the background color of the byte under the mouse. Use a transparent

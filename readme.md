@@ -12,7 +12,7 @@ A Swing component for displaying and editing binary data in Java applications su
 - 32-bit and 64-bit offsets with a custom base address
 - Coloring of byte ranges, or of individual bytes by your own rules
 - Custom context menus and selection listeners
-- Configurable colors and font size, and sharp text on scaled screens
+- Configurable colors and font, and sharp text on scaled screens
 
 ## Requirements
 
@@ -161,9 +161,11 @@ hexView.setColormap((offset, value) ->
 	: null);
 ```
 
-### Dark themes
+### Fonts and dark themes
 
-All colors can be changed. This is a dark theme:
+`setFont()` and `setFontSize()` change the font. Fonts whose characters all have the same width look best.
+
+All colors can be changed, too. This is a dark theme:
 
 ```java
 final Color background = new Color(0x1E1E1E);

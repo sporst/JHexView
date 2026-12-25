@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -2980,5 +2981,34 @@ class JHexViewTest {
 		assertEquals("0 hex", caret());
 		key(KeyEvent.VK_KP_DOWN, InputEvent.SHIFT_DOWN_MASK);
 		assertEquals("0+16 from 0", selection());
+	}
+
+	@Test
+	void theFontCanBeChanged() throws Exception {
+		open(new Provider(numbers(64)), 0, 300);
+		final int[] before = pixels(paint(), 0, 780);
+		final int width = view.getHexViewWidth();
+		final Font font = view.getFont();
+
+		onEdt(() -> view.setFont(font.deriveFont(Font.BOLD, 20f)));
+		assertFalse(Arrays.equals(before, pixels(paint(), 0, 780)));
+		assertEquals(20, view.getFontSize());
+		assertTrue(view.getHexViewWidth() > width);
+
+		// The size changes nothing but the size.
+		onEdt(() -> view.setFontSize(30));
+		assertEquals(font.deriveFont(Font.BOLD, 30f), view.getFont());
+
+		onEdt(() -> view.setFont(font));
+		assertArrayEquals(before, pixels(paint(), 0, 780));
+		onEdt(() -> assertThrows(NullPointerException.class, () -> view.setFont(null)));
+	}
+
+	@Test
+	void wideCharactersFitIntoTheirCells() throws Exception {
+		open(new Provider(new byte[64]), 0, 300);
+		onEdt(() -> view.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 20)));
+		final FontMetrics metrics = view.getFontMetrics(view.getFont());
+		assertTrue((Integer) field(view, "m_charWidth") >= metrics.charWidth('W') - 1);
 	}
 }
