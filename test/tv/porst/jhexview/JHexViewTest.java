@@ -1199,10 +1199,10 @@ class JHexViewTest {
 	}
 
 	@Test
-	void anEnabledViewIsEnabledAgainWhenDataArrives() throws Exception {
+	void aViewStaysEnabledWhileDataIsMissing() throws Exception {
 		final LoadingProvider provider = new LoadingProvider(true);
 		open(provider, 0, 300);
-		assertFalse(view.isEnabled());
+		assertTrue(view.isEnabled());
 		provider.loaded = true;
 		waitForCheck();
 		assertEquals(DefinitionStatus.DEFINED, view.getDefinitionStatus());
@@ -2039,5 +2039,48 @@ class JHexViewTest {
 			assertTrue(view.getVisibleBytes() >= 0, "height " + height);
 			onEdt(view::dispose);
 		}
+	}
+
+	@Test
+	void lowViewsCanBeScrolledToTheEnd() throws Exception {
+		for (int height = 5; height < 80; height += 5) {
+			open(new SimpleDataProvider(new byte[100]), 0, height);
+			wheel(50);
+			paint();
+			onEdt(view::dispose);
+		}
+	}
+
+	@Test
+	void theKeyboardWorksWhileDataIsMissing() throws Exception {
+		open(new PartialProvider(), 0, 300);
+		onEdt(() -> view.gotoOffset(8000));
+		paint();
+		assertEquals(DefinitionStatus.UNDEFINED, view.getDefinitionStatus());
+		waitForCheck(); // The provider gives up.
+		onEdt(() -> assertTrue(SwingUtilities.processKeyBindings(
+				new KeyEvent(view, KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_PAGE_UP, KeyEvent.CHAR_UNDEFINED))));
+		assertTrue(view.getCurrentOffset() < 8000);
+		assertTrue(view.getFirstVisibleOffset() < 8000);
+		press("PAGE_UP");
+		paint();
+		assertEquals(DefinitionStatus.DEFINED, view.getDefinitionStatus());
+	}
+
+	@Test
+	void missingDataIsDrawnLikeADisabledView() throws Exception {
+		open(new PartialProvider(), 0, 300);
+		onEdt(() -> {
+			view.setFontColorHexView1(Color.RED);
+			view.setFontColorHexView2(Color.RED);
+			view.gotoOffset(8000);
+		});
+		paint();
+		final int[] waiting = pixels(paint(), hexX(0) - 5, 200);
+		onEdt(() -> {
+			view.setDefinitionStatus(DefinitionStatus.UNDEFINED);
+			view.setEnabled(false);
+		});
+		assertArrayEquals(pixels(paint(), hexX(0) - 5, 200), waiting);
 	}
 }

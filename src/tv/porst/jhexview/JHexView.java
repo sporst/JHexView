@@ -315,15 +315,10 @@ public final class JHexView extends JComponent {
 	private Timer m_updateTimer;
 
 	/**
-	 * Flag that indicates whether the component is undefined and disabled only
-	 * because the data provider did not have the data yet.
+	 * Flag that indicates whether the component is undefined only because the
+	 * data provider did not have the data yet.
 	 */
 	private boolean m_waitingForData = false;
-
-	/**
-	 * Determines whether the component is enabled after it waited for data.
-	 */
-	private boolean m_enabledAfterWaiting = true;
 
 	/**
 	 * Default internal listener that is used to handle various events.
@@ -482,7 +477,7 @@ public final class JHexView extends JComponent {
 	 */
 	private void drawAsciiPanel(final Graphics g) {
 
-		if (isEnabled()) {
+		if (isDrawnEnabled()) {
 			// Choose the right color for the ASCII view
 			g.setColor(m_fontColorAscii);
 		}
@@ -502,6 +497,12 @@ public final class JHexView extends JComponent {
 
 		if (m_status == DefinitionStatus.DEFINED) {
 			bytesToDraw = getBytesToDraw();
+
+			if (bytesToDraw == 0) {
+				// Low views can be scrolled behind the data.
+				return;
+			}
+
 			data = m_dataProvider.getData(getFirstVisibleByte(), bytesToDraw);
 		}
 		else {
@@ -533,7 +534,7 @@ public final class JHexView extends JComponent {
 
 				final String dataString = String.valueOf(c);
 
-				if (isEnabled()) {
+				if (isDrawnEnabled()) {
 
 							if (isSelectedOffset(currentOffset, Views.ASCII_VIEW)) {
 
@@ -729,6 +730,12 @@ public final class JHexView extends JComponent {
 
 		if (m_status == DefinitionStatus.DEFINED) {
 			bytesToDraw = getBytesToDraw();
+
+			if (bytesToDraw == 0) {
+				// Low views can be scrolled behind the data.
+				return;
+			}
+
 			data = m_dataProvider.getData(getFirstVisibleByte(), bytesToDraw);
 		}
 		else {
@@ -765,7 +772,7 @@ public final class JHexView extends JComponent {
 				}
 			}
 
-			if (isEnabled()) {
+			if (isDrawnEnabled()) {
 				if (isSelectedOffset(currentOffset, Views.HEX_VIEW)) {
 					g.setColor(m_selectionColor);
 					g.fillRect(x, y - m_charHeight, 2 * m_charWidth, m_charHeight + 2);
@@ -859,7 +866,7 @@ public final class JHexView extends JComponent {
 	 * @param g The graphics context of the hex panel.
 	 */
 	private void drawOffsets(final Graphics g) {
-		if (isEnabled())
+		if (isDrawnEnabled())
 		{
 			// Choose the right color for the offset text
 			g.setColor(m_fontColorOffsets);
@@ -1489,6 +1496,16 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Determines whether the normal colors are used. The view looks disabled
+	 * while data is missing, but it must be possible to leave the missing data.
+	 *
+	 * @return True, to use the normal colors. False, to use the colors of a disabled view.
+	 */
+	private boolean isDrawnEnabled() {
+		return isEnabled() && !m_waitingForData;
+	}
+
+	/**
 	 * Returns the name of the font that is used to draw all data.
 	 *
 	 * @return The name of a font whose characters all have the same width.
@@ -1852,7 +1869,6 @@ public final class JHexView extends JComponent {
 				// periodically rechecks if the missing data is finally available.
 
 				setDefinitionStatus(DefinitionStatus.UNDEFINED); // Stops the old timer.
-				m_enabled = false; // Keep what the program wants.
 
 				m_waitingForData = true;
 
@@ -2698,10 +2714,7 @@ public final class JHexView extends JComponent {
 	 */
 	private void stopWaitingForData() {
 
-		if (m_waitingForData) {
-			m_waitingForData = false;
-			setEnabled(m_enabledAfterWaiting);
-		}
+		m_waitingForData = false;
 
 		if (m_updateTimer != null) {
 			m_updateTimer.stop();
@@ -2722,9 +2735,6 @@ public final class JHexView extends JComponent {
 	 */
 	@Override
 	public void setEnabled(final boolean enabled) {
-
-		// Remember what the program wants, even if the component is already disabled.
-		m_enabledAfterWaiting = enabled;
 
 		if (enabled == m_enabled) {
 			return;
@@ -3458,8 +3468,7 @@ public final class JHexView extends JComponent {
 
 			// Mouse wheel support for scrolling
 
-			// The view is disabled while data is missing, but it must be possible to scroll away.
-			if (!isEnabled() && !(m_waitingForData && m_enabledAfterWaiting))
+			if (!isEnabled())
 			{
 				return;
 			}
