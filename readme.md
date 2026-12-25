@@ -37,7 +37,7 @@ JHexView is not published to a Maven repository. Build it from source:
 ./gradlew build
 ```
 
-Then add `build/libs/jhexview.jar` to the classpath of your application. It has no dependencies.
+Then add `build/libs/jhexview-1.0.0.jar` to the classpath of your application. It has no dependencies.
 
 ## Usage
 
