@@ -1130,7 +1130,7 @@ public final class JHexView extends JComponent {
 			return -1;
 		}
 
-		if (y >= m_paddingTop - m_font.getSize()) {
+		if (y >= m_paddingTop - m_charHeight) {
 
 			if (x >= getHexViewLeft() && x < getHexViewLeft() + getHexViewWidth()) {
 				// Cursor is in hex view
@@ -1397,11 +1397,11 @@ public final class JHexView extends JComponent {
 	}
 
 	private boolean isInsideAsciiView(final int x, final int y) {
-		return y >= m_paddingTop - m_font.getSize() && x >= getAsciiViewLeft();
+		return y >= m_paddingTop - m_charHeight && x >= getAsciiViewLeft();
 	}
 
 	private boolean isInsideHexView(final int x, final int y) {
-		return y >= m_paddingTop - m_font.getSize() && x >= getHexViewLeft() && x < getHexViewLeft() + getHexViewWidth();
+		return y >= m_paddingTop - m_charHeight && x >= getHexViewLeft() && x < getHexViewLeft() + getHexViewWidth();
 	}
 
 	/**
