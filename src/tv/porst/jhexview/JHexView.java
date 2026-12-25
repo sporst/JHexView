@@ -2079,6 +2079,29 @@ public final class JHexView extends JComponent {
 	}
 
 	/**
+	 * Determines which view the user works in. The user can change it with the
+	 * mouse or the Tab key. Listeners are notified about that, even if the offset
+	 * stays the same.
+	 *
+	 * @return True, if the ASCII view is active. False, if the hex view is active.
+	 */
+	public boolean isAsciiViewActive() {
+		return m_activeView == Views.ASCII_VIEW;
+	}
+
+	/**
+	 * Determines whether the caret is between the two digits of the byte at
+	 * {@link #getCurrentOffset()}. If nothing is selected, the next typed digit
+	 * replaces the second digit of the byte then.
+	 *
+	 * @return True, if the caret is at the second digit. False, if it is at the
+	 * first digit or if the ASCII view is active.
+	 */
+	public boolean isCaretAtSecondDigit() {
+		return m_activeView == Views.HEX_VIEW && getCurrentNibble() % 2 != 0;
+	}
+
+	/**
 	 * Returns a flag that indicates whether the bytes inside a column
 	 * are flipped or not.
 	 *

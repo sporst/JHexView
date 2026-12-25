@@ -2210,4 +2210,51 @@ class JHexViewTest {
 		assertEquals(3, view.getCurrentOffset());
 		assertEquals(Arrays.asList(3L), offsets);
 	}
+
+	private String caret() {
+		return view.getCurrentOffset() + (view.isAsciiViewActive() ? " ascii" : " hex")
+				+ (view.isCaretAtSecondDigit() ? " second" : "");
+	}
+
+	@Test
+	void programsCanFindOutWhereTheCaretIs() throws Exception {
+		open(new Provider(new byte[20]), 0, 300);
+		final List<String> events = new ArrayList<String>();
+		onEdt(() -> view.addHexListener((offset, byteCount) -> events.add(caret())));
+		assertEquals("0 hex", caret());
+		press("RIGHT");
+		press("RIGHT");
+		type('A');
+		type('B');
+		press("RIGHT");
+		press("TAB");
+		press("RIGHT");
+		type('x');
+		press("TAB");
+		assertEquals(Arrays.asList("0 hex second", "1 hex", "1 hex second", "2 hex", "2 hex second", "2 ascii", "3 ascii",
+				"4 ascii", "4 hex"), events);
+
+		mouse(MouseEvent.MOUSE_PRESSED, hexX(7), 12);
+		assertEquals("3 hex second", caret());
+		mouse(MouseEvent.MOUSE_PRESSED, asciiX(5), 12);
+		assertEquals("5 ascii", caret());
+		mouse(MouseEvent.MOUSE_PRESSED, 20, 12); // Not on any data
+		assertEquals("5 ascii", caret());
+		mouse(MouseEvent.MOUSE_PRESSED, hexX(10), 12);
+		assertEquals("5 hex", caret());
+
+		// Behind the last byte
+		onEdt(() -> view.setCurrentOffset(20));
+		assertEquals("20 hex", caret());
+		press("LEFT");
+		assertEquals("19 hex second", caret());
+
+		// The second digit of a flipped byte is still its second digit.
+		onEdt(() -> view.setFlipBytes(true));
+		assertEquals("18 hex second", caret());
+
+		// Without data
+		onEdt(view::clearData);
+		assertEquals("0 hex", caret());
+	}
 }

@@ -198,6 +198,7 @@ class JHexViewStressTest {
 		assertTrue(caret >= 0 && caret <= length, "caret: " + caret + " of " + length);
 		assertTrue(view.getSelectedByteCount() <= length);
 		assertTrue(view.getVisibleBytes() >= 0);
+		assertTrue(caret < length || !view.isCaretAtSecondDigit(), "second digit behind the data");
 		assertTrue(view.getFirstVisibleOffset() >= view.getBaseAddress());
 		assertEquals(notified[0], view.getFirstSelectedOffset());
 		assertEquals(notified[1], view.getSelectedByteCount());

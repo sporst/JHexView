@@ -181,6 +181,8 @@ final byte[] selected = hexView.getSelectedBytes();
 hexView.clearSelection();
 ```
 
+To find out where the user is typing, combine `getCurrentOffset()` with `isAsciiViewActive()` and `isCaretAtSecondDigit()`.
+
 Call `hexView.dispose()` when you no longer need the view.
 
 ## Keyboard
