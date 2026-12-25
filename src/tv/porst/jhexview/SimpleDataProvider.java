@@ -1,8 +1,6 @@
 package tv.porst.jhexview;
 
 import java.util.Arrays;
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Data provider that provides data to the hex view component from a
@@ -12,16 +10,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * If the hex view has a base address, pass the same address to the data
  * provider. Data at any other address is shown as undefined.
  */
-public final class SimpleDataProvider implements IDataProvider {
+public final class SimpleDataProvider extends AbstractDataProvider {
 
 	private final byte[] m_data;
 
 	private final long m_offset;
-
-	/**
-	 * Listeners that are notified when the data changes.
-	 */
-	private final List<IDataChangedListener> m_listeners = new CopyOnWriteArrayList<IDataChangedListener>();
 
 	/**
 	 * Creates a data provider for data that starts at offset 0.
@@ -51,30 +44,12 @@ public final class SimpleDataProvider implements IDataProvider {
 	}
 
 	@Override
-	public void addListener(final IDataChangedListener listener) {
-
-		if (listener == null) {
-			throw new NullPointerException("Error: Listener can't be null");
-		}
-
-		// No duplicate listeners
-		if (!m_listeners.contains(listener)) {
-			m_listeners.add(listener);
-		}
-	}
-
-	@Override
-	public byte[] getData() {
-		return getData(m_offset, getDataLength());
-	}
-
-	@Override
 	public byte[] getData(final long offset, final int length) {
 		return Arrays.copyOfRange(this.m_data, (int) (offset - m_offset), (int) (offset - m_offset + length));
 	}
 
 	@Override
-	public int getDataLength() {
+	public long getDataLength() {
 		return this.m_data.length;
 	}
 
@@ -92,16 +67,6 @@ public final class SimpleDataProvider implements IDataProvider {
 		return true;
 	}
 
-	@Override
-	public boolean keepTrying() {
-		return false;
-	}
-
-	@Override
-	public void removeListener(final IDataChangedListener listener) {
-		m_listeners.remove(listener);
-	}
-
 	/**
 	 * Overwrites a part of the data and notifies the listeners. Call this method
 	 * in the event dispatch thread if the data is shown in a hex view.
@@ -114,8 +79,6 @@ public final class SimpleDataProvider implements IDataProvider {
 
 		System.arraycopy(data, 0, this.m_data, (int) (offset - m_offset), data.length);
 
-		for (final IDataChangedListener listener : m_listeners) {
-			listener.dataChanged();
-		}
+		notifyDataChanged();
 	}
 }

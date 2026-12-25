@@ -38,7 +38,7 @@ class JHexViewTest {
 	private static class Provider implements IDataProvider {
 		final long base;
 		final byte[] bytes;
-		final int length;
+		final long length;
 
 		Provider(final long base, final byte[] bytes) {
 			this.base = base;
@@ -47,7 +47,7 @@ class JHexViewTest {
 		}
 
 		/** Zero-filled data that is not held in memory. */
-		Provider(final int length) {
+		Provider(final long length) {
 			this.base = 0;
 			this.bytes = null;
 			this.length = length;
@@ -63,10 +63,6 @@ class JHexViewTest {
 
 		public void removeListener(final IDataChangedListener listener) { }
 
-		public byte[] getData() {
-			return getData(base, length);
-		}
-
 		public byte[] getData(final long offset, final int size) {
 			check(offset, size);
 			if (bytes == null) {
@@ -76,7 +72,7 @@ class JHexViewTest {
 			return Arrays.copyOfRange(bytes, start, start + size);
 		}
 
-		public int getDataLength() {
+		public long getDataLength() {
 			return length;
 		}
 
@@ -280,6 +276,80 @@ class JHexViewTest {
 		press("RIGHT");
 		press("RIGHT");
 		assertEquals(1400000001, view.getCurrentOffset());
+	}
+
+	private JScrollBar verticalScrollBar() {
+		return (JScrollBar) view.getComponent(0);
+	}
+
+	private void wheel(final int notches) throws Exception {
+		onEdt(() -> view.getMouseWheelListeners()[0].mouseWheelMoved(new MouseWheelEvent(view, 0, 0, 0, 0, 0, 0, false,
+				MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, notches)));
+	}
+
+	@Test
+	void everyByteOfHugeDataCanBeReached() throws Exception {
+		// 5 GB, and one petabyte, which has more rows than a scroll bar can handle.
+		for (final long length : new long[] { 5000000003L, (1L << 50) + 3 }) {
+			open(new Provider(length), 0, 300);
+			for (final long offset : new long[] { length / 2 + 5, length - 1, 3000000000L, 7 }) {
+				onEdt(() -> view.gotoOffset(offset));
+				paint();
+				final long first = view.getFirstVisibleOffset();
+				assertTrue(first <= offset && offset < first + view.getVisibleBytes(), offset + " is not in " + first);
+				assertEquals(offset, view.getCurrentOffset());
+			}
+
+			// The wheel scrolls single rows.
+			onEdt(() -> view.gotoOffset(length / 2));
+			final long first = view.getFirstVisibleOffset();
+			wheel(1);
+			assertEquals(first + 16, view.getFirstVisibleOffset());
+			wheel(-3);
+			assertEquals(first - 32, view.getFirstVisibleOffset());
+
+			// Resizing keeps the exact row.
+			onEdt(() -> {
+				view.setSize(800, 320);
+				view.doLayout();
+			});
+			onEdt(() -> { });
+			assertEquals(first - 32, view.getFirstVisibleOffset());
+
+			// Clicks hit the right byte.
+			paint();
+			mouse(MouseEvent.MOUSE_PRESSED, asciiX(3), 12);
+			assertEquals(first - 32 + 3, view.getCurrentOffset());
+
+			onEdt(() -> verticalScrollBar().setValue(verticalScrollBar().getMaximum()));
+			paint();
+			assertEquals(length, view.getFirstVisibleOffset() + view.getVisibleBytes());
+			onEdt(() -> verticalScrollBar().setValue(0));
+			assertEquals(0, view.getFirstVisibleOffset());
+			tearDown();
+		}
+	}
+
+	@Test
+	void aDataProviderOnlyNeedsTwoMethods() throws Exception {
+		final IDataProvider provider = new IDataProvider() {
+			@Override
+			public byte[] getData(final long offset, final int length) {
+				final byte[] data = new byte[length];
+				Arrays.fill(data, (byte) 'x');
+				return data;
+			}
+
+			@Override
+			public long getDataLength() {
+				return 64;
+			}
+		};
+		open(provider, 0, 100);
+		assertEquals(DefinitionStatus.DEFINED, view.getDefinitionStatus());
+		type('1'); // The data can't be edited.
+		assertEquals(0, view.getCurrentOffset());
+		assertThrows(UnsupportedOperationException.class, () -> provider.setData(0, new byte[1]));
 	}
 
 	@Test
@@ -918,7 +988,7 @@ class JHexViewTest {
 		final int[] size = { 64 };
 		final IDataChangedListener[] listener = new IDataChangedListener[1];
 		final Provider provider = new Provider(0, new byte[64]) {
-			public int getDataLength() {
+			public long getDataLength() {
 				return size[0];
 			}
 

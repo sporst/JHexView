@@ -19,7 +19,7 @@ class SimpleDataProviderTest {
 		final byte[] bytes = { 1, 2, 3, 4 };
 		final SimpleDataProvider provider = new SimpleDataProvider(bytes);
 		assertEquals(0, provider.getOffset());
-		assertArrayEquals(bytes, provider.getData());
+		assertArrayEquals(bytes, provider.getData(provider.getOffset(), 4));
 		assertArrayEquals(new byte[] { 2, 3 }, provider.getData(1, 2));
 	}
 
@@ -29,7 +29,7 @@ class SimpleDataProviderTest {
 		final SimpleDataProvider provider = new SimpleDataProvider(bytes, 0x1000);
 		assertEquals(0x1000, provider.getOffset());
 		assertEquals(4, provider.getDataLength());
-		assertArrayEquals(bytes, provider.getData());
+		assertArrayEquals(bytes, provider.getData(provider.getOffset(), 4));
 		assertArrayEquals(new byte[] { 2, 3 }, provider.getData(0x1001, 2));
 		provider.setData(0x1003, new byte[] { 9 });
 		assertArrayEquals(new byte[] { 1, 2, 3, 9 }, bytes);

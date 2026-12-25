@@ -71,6 +71,11 @@ public final class JHexView extends JComponent {
 
 	private static final int NIBBLES_PER_BYTE = 2;
 
+	/**
+	 * Maximum number of steps of the vertical scroll bar.
+	 */
+	private static final int MAX_SCROLL_STEPS = 1 << 30;
+
 	private static final boolean IS_MAC = System.getProperty("os.name").startsWith("Mac");
 
 	/**
@@ -194,7 +199,18 @@ public final class JHexView extends JComponent {
 	/**
 	 * The first visible row.
 	 */
-	private int m_firstRow = 0;
+	private long m_firstRow = 0;
+
+	/**
+	 * The last row that can be scrolled to the top.
+	 */
+	private long m_lastFirstRow = 0;
+
+	/**
+	 * Number of rows per step of the vertical scroll bar. It is only larger
+	 * than 1 if there are more rows than the scroll bar can handle.
+	 */
+	private long m_rowsPerScrollStep = 1;
 
 	/**
 	 * The first visible column.
@@ -678,7 +694,7 @@ public final class JHexView extends JComponent {
 	 */
 	private void drawCaretAsciiWindow(final Graphics g, final int characterWidth, final int characterHeight) {
 
-		final int currentRow = getCurrentRow() - m_firstRow;
+		final int currentRow = (int) (getCurrentRow() - m_firstRow);
 		final int currentColumn = getCurrentColumn();
 		final int currentCharacter = currentColumn / 2;
 
@@ -703,7 +719,7 @@ public final class JHexView extends JComponent {
 	 */
 	private void drawCaretHexWindow(final Graphics g, final int characterWidth, final int characterHeight) {
 
-		final int currentRow = getCurrentRow() - m_firstRow;
+		final int currentRow = (int) (getCurrentRow() - m_firstRow);
 		final int currentColumn = getCurrentColumn();
 
 		// Calculate the position of the first character in the row.
@@ -990,13 +1006,9 @@ public final class JHexView extends JComponent {
 	 */
 	private int getBytesToDraw() {
 
-		final int firstVisibleByte = getFirstVisibleByte();
+		final long restBytes = m_dataProvider.getDataLength() - getFirstVisibleByte();
 
-		final int maxBytes = getMaximumVisibleBytes();
-
-		final int restBytes = m_dataProvider.getDataLength() - firstVisibleByte;
-
-		return Math.min(maxBytes, restBytes);
+		return (int) Math.max(0, Math.min(getMaximumVisibleBytes(), restBytes));
 	}
 
 	/**
@@ -1078,8 +1090,8 @@ public final class JHexView extends JComponent {
 	 *
 	 * @return The row of the byte at the current position.
 	 */
-	private int getCurrentRow() {
-		return (int) (getCurrentNibble() / (NIBBLES_PER_BYTE * m_bytesPerRow));
+	private long getCurrentRow() {
+		return getCurrentNibble() / (NIBBLES_PER_BYTE * m_bytesPerRow);
 	}
 
 	/**
@@ -1087,7 +1099,7 @@ public final class JHexView extends JComponent {
 	 *
 	 * @return The number of bytes before the first visible byte.
 	 */
-	private int getEarlierBytes() {
+	private long getEarlierBytes() {
 		return m_firstRow * m_bytesPerRow;
 	}
 
@@ -1096,7 +1108,7 @@ public final class JHexView extends JComponent {
 	 *
 	 * @return The first visible byte.
 	 */
-	private int getFirstVisibleByte() {
+	private long getFirstVisibleByte() {
 		return m_firstRow * m_bytesPerRow;
 	}
 
@@ -1283,7 +1295,7 @@ public final class JHexView extends JComponent {
 	 * @return The number of nibbles in the current data set.
 	 */
 	private long getNibbleCount() {
-		return (long) NIBBLES_PER_BYTE * m_dataProvider.getDataLength();
+		return NIBBLES_PER_BYTE * m_dataProvider.getDataLength();
 	}
 
 	/**
@@ -1420,8 +1432,8 @@ public final class JHexView extends JComponent {
 	 */
 	private boolean isPositionVisible(final long position) {
 
-		final int firstVisible = getFirstVisibleByte();
-		final int lastVisible = firstVisible + getMaximumVisibleBytes();
+		final long firstVisible = getFirstVisibleByte();
+		final long lastVisible = firstVisible + getMaximumVisibleBytes();
 
 		return position >= 2L * firstVisible && position <= 2L * lastVisible;
 	}
@@ -1459,7 +1471,21 @@ public final class JHexView extends JComponent {
 	 * @param position The position to scroll to.
 	 */
 	private void scrollToPosition(final long position) {
-		m_scrollbar.setValue((int) (position / (2 * m_bytesPerRow)));
+		scrollToRow(position / (2 * m_bytesPerRow));
+	}
+
+	/**
+	 * Scrolls until the given row is at the top or the end of the data is reached.
+	 *
+	 * @param row The row to scroll to.
+	 */
+	private void scrollToRow(final long row) {
+
+		// The scroll bar can be less precise, so its value is not used for the row.
+		m_firstRow = Math.max(0, Math.min(row, m_lastFirstRow));
+		m_scrollbar.setValue((int) (m_firstRow / m_rowsPerScrollStep));
+
+		repaint();
 	}
 
 	/**
@@ -1499,26 +1525,29 @@ public final class JHexView extends JComponent {
 	private void setScrollBarMaximum() {
 
 		if (m_dataProvider == null) {
-			m_scrollbar.setMaximum(1);
+			m_firstRow = 0;
+			m_lastFirstRow = 0;
+			m_rowsPerScrollStep = 1;
+			m_scrollbar.setValues(0, 1, 0, 1);
 			m_horizontalScrollbar.setMaximum(1);
 		}
 		else {
 			final int visibleRows = getNumberOfVisibleRows();
 
-			final int dataLength = m_dataProvider.getDataLength();
-			final int totalRows = dataLength / m_bytesPerRow + (dataLength % m_bytesPerRow == 0 ? 0 : 1);
-			int scrollRange = 2 + totalRows - visibleRows;
+			final long dataLength = m_dataProvider.getDataLength();
+			final long totalRows = dataLength / m_bytesPerRow + (dataLength % m_bytesPerRow == 0 ? 0 : 1);
+			final long scrollRange = 2 + totalRows - visibleRows;
 
-			if (scrollRange < 0) {
-				scrollRange = 0;
-				m_scrollbar.setValue(0);
-				m_scrollbar.setEnabled(false);
-			}
-			else {
-				m_scrollbar.setEnabled(true);
-			}
+			m_scrollbar.setEnabled(scrollRange >= 0);
 
-			m_scrollbar.setMaximum(scrollRange);
+			m_lastFirstRow = Math.max(0, scrollRange - 1);
+			m_firstRow = Math.min(m_firstRow, m_lastFirstRow);
+			m_rowsPerScrollStep = m_lastFirstRow / MAX_SCROLL_STEPS + 1;
+
+			// Round up so that the last step reaches the last row.
+			final long steps = (m_lastFirstRow + m_rowsPerScrollStep - 1) / m_rowsPerScrollStep;
+
+			m_scrollbar.setValues((int) (m_firstRow / m_rowsPerScrollStep), 1, 0, (int) steps + 1);
 
 			// The width does not depend on the current scroll position.
 			final int totalWidth = m_offsetViewWidth + m_hexViewWidth + m_paddingAsciiLeft + m_charWidth * m_bytesPerRow;
@@ -1737,7 +1766,7 @@ public final class JHexView extends JComponent {
 			drawAsciiPanel(g);
 
 			// Show the caret if necessary
-			if (m_caret.isVisible() && hasFocus()) {
+			if (m_caret.isVisible() && hasFocus() && isPositionVisible(getCurrentNibble())) {
 				drawCaret(g);
 			}
 		}
@@ -2075,7 +2104,7 @@ public final class JHexView extends JComponent {
 			return visibleBytes;
 		}
 		else {
-			return m_dataProvider.getDataLength() - getFirstVisibleByte();
+			return (int) (m_dataProvider.getDataLength() - getFirstVisibleByte());
 		}
 	}
 
@@ -2269,7 +2298,7 @@ public final class JHexView extends JComponent {
 			throw new IllegalArgumentException("Error: Value must be positive");
 		}
 
-		final int firstVisibleByte = getFirstVisibleByte();
+		final long firstVisibleByte = getFirstVisibleByte();
 		final boolean caretVisible = isPositionVisible(getCurrentNibble());
 
 		m_bytesPerRow = value;
@@ -2279,7 +2308,7 @@ public final class JHexView extends JComponent {
 		setScrollBarMaximum();
 
 		// Keep showing the same data.
-		m_scrollbar.setValue(firstVisibleByte / m_bytesPerRow);
+		scrollToRow(firstVisibleByte / m_bytesPerRow);
 
 		if (caretVisible) {
 			scrollToCaret();
@@ -2769,7 +2798,10 @@ public final class JHexView extends JComponent {
 		public void adjustmentValueChanged(final AdjustmentEvent arg0) {
 
 			if (arg0.getSource() == m_scrollbar) {
-				m_firstRow = arg0.getValue();
+				// Nothing to do if the scroll bar was only adjusted to the current row.
+				if (arg0.getValue() != m_firstRow / m_rowsPerScrollStep) {
+					m_firstRow = Math.min(arg0.getValue() * m_rowsPerScrollStep, m_lastFirstRow);
+				}
 			}
 			else {
 				m_firstColumn = arg0.getValue();
@@ -3047,7 +3079,7 @@ public final class JHexView extends JComponent {
 			}
 
 			final int notches = e.getWheelRotation();
-			m_scrollbar.setValue(m_scrollbar.getValue() + notches);
+			scrollToRow(m_firstRow + notches);
 		}
 	}
 

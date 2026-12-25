@@ -94,9 +94,46 @@ hexView.setBaseAddress(0x400000);
 hexView.setData(new SimpleDataProvider(data, 0x400000));
 ```
 
-### Loading data on demand
+### Custom data providers
 
-Implement `IDataProvider` to show data that is not in memory yet, for example the memory of another process. If `hasData()` returns `false`, the view asks again every second for as long as `keepTrying()` returns `true`. Call `dataChanged()` on the registered listeners when the data changes.
+Implement `IDataProvider` to show data that is not in an array. Data that never changes only needs two methods. This provider shows files of any size without loading them into memory:
+
+```java
+public final class FileDataProvider implements IDataProvider {
+
+	private final RandomAccessFile file;
+
+	public FileDataProvider(final RandomAccessFile file) {
+		this.file = file;
+	}
+
+	@Override
+	public long getDataLength() {
+		try {
+			return file.length();
+		} catch (final IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	@Override
+	public byte[] getData(final long offset, final int length) {
+		try {
+			final byte[] bytes = new byte[length];
+			file.seek(offset);
+			file.readFully(bytes);
+			return bytes;
+		} catch (final IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+}
+```
+
+- **Data that changes:** extend `AbstractDataProvider` and call `notifyDataChanged()` after every change.
+- **Editing:** return `true` from `isEditable()` and implement `setData()`.
+- **Loading on demand:** return `false` from `hasData()` while data is missing. The view asks again every second for as long as `keepTrying()` returns `true`.
+- **More than 4 GB:** call `hexView.setAddressMode(AddressMode.BIT64)` so that the offsets fit.
 
 ### Coloring
 
