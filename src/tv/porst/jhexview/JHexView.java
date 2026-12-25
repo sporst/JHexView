@@ -557,14 +557,6 @@ public final class JHexView extends JComponent {
 	 */
 	private void drawAsciiPanel(final Graphics g) {
 
-		if (isDrawnEnabled()) {
-			// Choose the right color for the ASCII view
-			g.setColor(m_fontColorAscii);
-		}
-		else {
-			g.setColor(!m_disabledColor.equals(m_bgColorAscii) ? m_disabledColor : Color.WHITE);
-		}
-
 		final int characterWidth = m_charWidth;
 
 		final int initx = getAsciiViewLeft() + m_paddingAsciiLeft;
@@ -600,22 +592,18 @@ public final class JHexView extends JComponent {
 				y += m_rowHeight;
 			}
 
+			if (isDrawnEnabled()) {
+				drawByteBackground(g, x, y, 1, currentOffset, data, i, isSelectedOffset(currentOffset, Views.ASCII_VIEW), m_fontColorAscii);
+			}
+			else {
+				g.setColor(!m_disabledColor.equals(m_bgColorAscii) ? m_disabledColor : Color.WHITE);
+			}
+
 			if (m_status == DefinitionStatus.DEFINED) {
 
-				char c = (char) (data[i] & 0xFF);
+				final char c = (char) (data[i] & 0xFF);
 
-				c = isPrintableCharacter(c) ? c : '.';
-
-				final String dataString = String.valueOf(c);
-
-				if (isDrawnEnabled()) {
-					drawByteBackground(g, x, y, 1, currentOffset, data, i, isSelectedOffset(currentOffset, Views.ASCII_VIEW), m_fontColorAscii);
-				}
-				else {
-					g.setColor(!m_disabledColor.equals(m_bgColorAscii) ? m_disabledColor : Color.WHITE);
-				}
-
-				g.drawString(dataString, x, y);
+				g.drawString(isPrintableCharacter(c) ? String.valueOf(c) : ".", x, y);
 			}
 			else {
 				g.drawString("?", x, y);

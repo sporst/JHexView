@@ -3011,4 +3011,20 @@ class JHexViewTest {
 		final FontMetrics metrics = view.getFontMetrics(view.getFont());
 		assertTrue((Integer) field(view, "m_charWidth") >= metrics.charWidth('W') - 1);
 	}
+
+	@Test
+	void bothViewsShowTheSelectionOfUndefinedData() throws Exception {
+		open(new Provider(new byte[64]), 0, 300);
+		onEdt(() -> {
+			view.setSelection(0, 8);
+			view.colorize(16, 8, null, Color.CYAN);
+			view.setDefinitionStatus(DefinitionStatus.UNDEFINED);
+		});
+		final BufferedImage image = paint();
+		final int asciiLeft = asciiX(0) - 5;
+		for (final Color color : new Color[] { Color.YELLOW, Color.CYAN }) {
+			assertTrue(count(image.getSubimage(0, 0, asciiLeft, 280), color) > 0);
+			assertTrue(count(image.getSubimage(asciiLeft, 0, 780 - asciiLeft, 280), color) > 0);
+		}
+	}
 }

@@ -11,6 +11,8 @@ import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
+import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
 
 import tv.porst.jhexview.JHexView;
 
@@ -22,6 +24,10 @@ import tv.porst.jhexview.JHexView;
 public final class Main {
 
 	public static void main(final String[] args) {
+		SwingUtilities.invokeLater(Main::showWindow);
+	}
+
+	private static void showWindow() {
 
 		final JFrame frame = new JFrame();
 		frame.setLayout(new BorderLayout());
@@ -48,8 +54,10 @@ public final class Main {
 					try {
 						hexView.setData(readFile(file));
 					} catch (final IOException e) {
-						// TODO Auto-generated catch block
-						e.printStackTrace();
+						JOptionPane.showMessageDialog(frame, "The file can't be read: " + e, "JHexView", JOptionPane.ERROR_MESSAGE);
+					} catch (final OutOfMemoryError e) {
+						// Use a custom data provider to show files of any size.
+						JOptionPane.showMessageDialog(frame, "The file is too large for this sample.", "JHexView", JOptionPane.ERROR_MESSAGE);
 					}
 				}
 			}
