@@ -6,6 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 class SimpleDataProviderTest {
@@ -42,5 +46,24 @@ class SimpleDataProviderTest {
 	@Test
 	void negativeBaseAddressesAreRejected() {
 		assertThrows(IllegalArgumentException.class, () -> new SimpleDataProvider(new byte[4], -1));
+	}
+
+	@Test
+	void listenersAreNotifiedAboutChanges() {
+		final byte[] bytes = new byte[4];
+		final SimpleDataProvider provider = new SimpleDataProvider(bytes);
+		final List<Byte> seen = new ArrayList<Byte>();
+		final IDataChangedListener listener = () -> seen.add(bytes[1]);
+		provider.addListener(listener);
+		provider.addListener(listener);
+		provider.setData(1, new byte[] { 5 });
+		assertEquals(Arrays.asList((byte) 5), seen);
+
+		assertThrows(IndexOutOfBoundsException.class, () -> provider.setData(4, new byte[] { 6 }));
+		assertEquals(1, seen.size());
+
+		provider.removeListener(listener);
+		provider.setData(1, new byte[] { 7 });
+		assertEquals(1, seen.size());
 	}
 }

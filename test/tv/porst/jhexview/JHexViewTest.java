@@ -21,7 +21,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import javax.swing.JComponent;
 import javax.swing.JScrollBar;
+import javax.swing.RepaintManager;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
@@ -1316,5 +1318,33 @@ class JHexViewTest {
 		onEdt(view::addNotify);
 		assertTrue(timer.isRunning());
 		onEdt(view::removeNotify);
+	}
+
+	/** Returns whether changing the data makes the view redraw itself. */
+	private boolean isRedrawnAfterChanging(final IDataProvider provider) throws Exception {
+		final boolean[] redrawn = new boolean[1];
+		onEdt(() -> {
+			RepaintManager.setCurrentManager(new RepaintManager() {
+				@Override
+				public void addDirtyRegion(final JComponent component, final int x, final int y, final int w, final int h) {
+					redrawn[0] |= component == view;
+				}
+			});
+			try {
+				provider.setData(0, new byte[] { 1 });
+			} finally {
+				RepaintManager.setCurrentManager(null);
+			}
+		});
+		return redrawn[0];
+	}
+
+	@Test
+	void changingSimpleDataRedrawsTheView() throws Exception {
+		final IDataProvider provider = new SimpleDataProvider(new byte[16]);
+		open(provider, 0, 100);
+		assertTrue(isRedrawnAfterChanging(provider));
+		onEdt(view::dispose);
+		assertFalse(isRedrawnAfterChanging(provider));
 	}
 }

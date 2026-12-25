@@ -83,7 +83,7 @@ public class Example {
 
 The view shows `??` instead of data until its definition status is `DEFINED`, and it ignores input until it is enabled.
 
-`SimpleDataProvider` works directly on the array you pass in, so edits made in the view change that array. Pass a copy to keep the original.
+`SimpleDataProvider` works directly on the array you pass in, so edits made in the view change that array. Pass a copy to keep the original. To change the data from your program, call `setData()` on the provider, which also updates the view.
 
 ### Base address
 

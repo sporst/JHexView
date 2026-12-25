@@ -1801,6 +1801,10 @@ public final class JHexView extends JComponent {
 		removeComponentListener(m_listener);
 		removeKeyListener(m_listener);
 
+		if (m_dataProvider != null) {
+			m_dataProvider.removeListener(m_listener);
+		}
+
 		m_caret.removeListener(m_listener);
 
 		m_caret.stop();

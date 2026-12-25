@@ -1,6 +1,8 @@
 package tv.porst.jhexview;
 
 import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Data provider that provides data to the hex view component from a
@@ -15,6 +17,11 @@ public final class SimpleDataProvider implements IDataProvider {
 	private final byte[] m_data;
 
 	private final long m_offset;
+
+	/**
+	 * Listeners that are notified when the data changes.
+	 */
+	private final List<IDataChangedListener> m_listeners = new CopyOnWriteArrayList<IDataChangedListener>();
 
 	/**
 	 * Creates a data provider for data that starts at offset 0.
@@ -45,6 +52,15 @@ public final class SimpleDataProvider implements IDataProvider {
 
 	@Override
 	public void addListener(final IDataChangedListener listener) {
+
+		if (listener == null) {
+			throw new NullPointerException("Error: Listener can't be null");
+		}
+
+		// No duplicate listeners
+		if (!m_listeners.contains(listener)) {
+			m_listeners.add(listener);
+		}
 	}
 
 	@Override
@@ -83,10 +99,23 @@ public final class SimpleDataProvider implements IDataProvider {
 
 	@Override
 	public void removeListener(final IDataChangedListener listener) {
+		m_listeners.remove(listener);
 	}
 
+	/**
+	 * Overwrites a part of the data and notifies the listeners. Call this method
+	 * in the event dispatch thread if the data is shown in a hex view.
+	 *
+	 * @param offset The offset of the first byte to overwrite.
+	 * @param data The new bytes.
+	 */
 	@Override
 	public void setData(final long offset, final byte[] data) {
+
 		System.arraycopy(data, 0, this.m_data, (int) (offset - m_offset), data.length);
+
+		for (final IDataChangedListener listener : m_listeners) {
+			listener.dataChanged();
+		}
 	}
 }
