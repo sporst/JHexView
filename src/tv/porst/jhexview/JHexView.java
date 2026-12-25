@@ -468,6 +468,35 @@ public final class JHexView extends JComponent {
 
 			scrollToPosition(scrollpos);
 		}
+
+		scrollToCaretColumn();
+	}
+
+	/**
+	 * Scrolls sideways just as far as necessary to make the caret visible.
+	 */
+	private void scrollToCaretColumn() {
+
+		final int column = getCurrentColumn();
+		final int left;
+
+		if (m_activeView == Views.HEX_VIEW) {
+			left = getHexViewLeft() + m_paddingHexLeft + column * m_charWidth
+					+ column / (2 * m_bytesPerColumn) * m_columnSpacing;
+		}
+		else {
+			left = getAsciiViewLeft() + m_paddingAsciiLeft + column / 2 * m_charWidth;
+		}
+
+		final int hiddenRight = left + m_charWidth - (getWidth() - m_scrollbar.getWidth());
+
+		// Round up so that the whole character is visible.
+		if (left < 0) {
+			m_horizontalScrollbar.setValue(m_firstColumn - (-left + m_charWidth - 1) / m_charWidth);
+		}
+		else if (hiddenRight > 0) {
+			m_horizontalScrollbar.setValue(m_firstColumn + (hiddenRight + m_charWidth - 1) / m_charWidth);
+		}
 	}
 
 	/**
@@ -1628,6 +1657,7 @@ public final class JHexView extends JComponent {
 	private void moveCaret(final long newPosition) {
 		m_selectionLength = 0; // setCurrentPosition notifies the listeners.
 		setCurrentPosition(newPosition);
+		scrollToCaretColumn();
 		repaint();
 	}
 
@@ -1713,10 +1743,15 @@ public final class JHexView extends JComponent {
 
 			m_scrollbar.setValues((int) (m_firstRow / m_rowsPerScrollStep), 1, 0, (int) steps + 1);
 
+			// Clicks beside the knob scroll a page, but keep one row visible.
+			m_scrollbar.setBlockIncrement((int) Math.max(1, (visibleRows - 1) / m_rowsPerScrollStep));
+
 			// The width does not depend on the current scroll position.
 			final int totalWidth = m_offsetViewWidth + m_hexViewWidth + m_paddingAsciiLeft + m_charWidth * m_bytesPerRow;
 
 			final int realWidth = getWidth() - m_scrollbar.getWidth();
+
+			m_horizontalScrollbar.setBlockIncrement(Math.max(1, realWidth / m_charWidth - 1));
 
 			if (realWidth >= totalWidth) {
 				m_horizontalScrollbar.setValue(0);
@@ -2360,6 +2395,8 @@ public final class JHexView extends JComponent {
 				scrollToPosition(getSelectionStart());
 			}
 
+			scrollToCaretColumn();
+
 			return;
 		}
 
@@ -2962,6 +2999,7 @@ public final class JHexView extends JComponent {
 
 		m_selectionLength = 2 * byteCount;
 		setCurrentPosition(2 * start);
+		scrollToCaretColumn();
 
 		repaint();
 	}
@@ -3296,6 +3334,25 @@ public final class JHexView extends JComponent {
 		}
 
 		/**
+		 * Selects everything from the pressed digit to the digit under the mouse.
+		 * Beside or below the digits, the closest end of a row or of the data is used.
+		 */
+		private void dragInHexView(final int x, final int y) {
+
+			final int xInRow = Math.max(0, x - getHexViewLeft() - m_paddingHexLeft);
+
+			final int column = xInRow / getColumnSize();
+			final int digitInColumn = Math.min(xInRow % getColumnSize() / m_charWidth, 2 * m_bytesPerColumn);
+			final int digit = Math.min(2 * column * m_bytesPerColumn + digitInColumn, 2 * m_bytesPerRow);
+			final int row = (y - (m_paddingTop - m_charHeight)) / m_rowHeight;
+
+			final long position = Math.min(getNibbleCount(),
+					2 * (getEarlierBytes() + (long) row * m_bytesPerRow) + digit);
+
+			setSelectionLength(position - getSelectionStart());
+		}
+
+		/**
 		 * Returns the offset of the byte that was clicked.
 		 *
 		 * @param position The nibble at the coordinates.
@@ -3340,23 +3397,15 @@ public final class JHexView extends JComponent {
 
 				scrollToPosition(2L * getFirstVisibleByte() + 2 * m_bytesPerRow);
 
-				if (getSelectionLength() + 2 * m_bytesPerRow > getNibbleCount() - getSelectionStart()) {
-					return;
-				}
-
-				setSelectionLength(getSelectionLength() + 2 * m_bytesPerRow);
+				// The selection ends at the last byte.
+				setSelectionLength(Math.min(getSelectionLength() + 2 * m_bytesPerRow, getNibbleCount() - getSelectionStart()));
 			}
 			else {
 				if (m_activeView == Views.ASCII_VIEW) {
 					dragInAsciiView(x, y);
-					return;
 				}
-
-				final long position = getNibbleAtCoordinate(x, y);
-
-				if (position != -1) {
-					setSelectionLength(position - getSelectionStart());
-					repaint();
+				else {
+					dragInHexView(x, y);
 				}
 			}
 		}
@@ -3399,8 +3448,10 @@ public final class JHexView extends JComponent {
 			}
 			else if (event.getButton() == MouseEvent.BUTTON1 || menuClicked) {
 
-				m_selectionLength = 0; // We don't want the notifiers to kick in here.
-				//				setSelectionLength(0);
+				// Clear the selection, but keep the caret where it is in case no data was
+				// clicked. We don't want the notifiers to kick in here.
+				m_selectionStart = getCurrentNibble();
+				m_selectionLength = 0;
 
 				requestFocusInWindow();
 
@@ -3527,6 +3578,7 @@ public final class JHexView extends JComponent {
 			m_activeView = m_activeView == Views.HEX_VIEW ? Views.ASCII_VIEW : Views.HEX_VIEW;
 
 			convertSelection();
+			scrollToCaretColumn();
 
 			m_caret.setVisible(true);
 			repaint();

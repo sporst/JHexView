@@ -2100,4 +2100,73 @@ class JHexViewTest {
 		assertTrue(count(image, Color.ORANGE) > 0);
 		assertEquals(0, count(image, Color.CYAN) + count(image, Color.PINK));
 	}
+
+	@Test
+	void draggingInTheHexViewReachesTheEndOfTheData() throws Exception {
+		open(new Provider(new byte[100]), 0, 300);
+		mouse(MouseEvent.MOUSE_PRESSED, hexX(4), 12);
+		mouse(MouseEvent.MOUSE_DRAGGED, hexX(8), 12);
+		assertEquals(4, view.getSelectionLength());
+		mouse(MouseEvent.MOUSE_DRAGGED, hexX(8), 200); // Below the data
+		assertEquals(98, view.getSelectedByteCount());
+		mouse(MouseEvent.MOUSE_DRAGGED, asciiX(3), 12); // Beside the first row
+		assertEquals(14, view.getSelectedByteCount());
+		mouse(MouseEvent.MOUSE_DRAGGED, 5, 12);
+		assertEquals(0, view.getFirstSelectedOffset());
+		assertEquals(2, view.getSelectedByteCount());
+		mouse(MouseEvent.MOUSE_DRAGGED, hexX(4), 12);
+		assertEquals(0, view.getSelectedByteCount());
+
+		for (int i = 0; i < 10; i++) {
+			mouse(MouseEvent.MOUSE_DRAGGED, hexX(8), 1000); // Below the window
+		}
+		assertEquals(98, view.getSelectedByteCount());
+		assertEquals(2, view.getFirstSelectedOffset());
+	}
+
+	@Test
+	void theCaretStaysVisibleInNarrowViews() throws Exception {
+		open(new Provider(new byte[64]), 0, 300);
+		resize(200);
+		final int right = 200 - verticalScrollBar().getWidth();
+		for (final String key : new String[] { "RIGHT", "TAB", "LEFT", "TAB", "LEFT" }) {
+			for (int i = 0; i < (key.equals("TAB") ? 1 : 31); i++) {
+				press(key);
+				final int scrolled = (Integer) field(view, "m_firstColumn") * charWidth();
+				final int position = 2 * (int) view.getCurrentOffset();
+				final boolean ascii = field(view, "m_activeView").toString().equals("ASCII_VIEW");
+				final int x = (ascii ? asciiX(position / 2) : hexX(position)) - 2 - scrolled;
+				assertTrue(x >= -charWidth() && x < right, key + " " + i + ": " + x);
+			}
+		}
+
+		onEdt(() -> view.setCurrentOffset(0));
+		onEdt(() -> view.gotoOffset(15));
+		assertTrue(horizontalScrollBar().getValue() > 0);
+		onEdt(() -> horizontalScrollBar().setValue(0));
+		onEdt(() -> view.gotoOffset(15)); // The caret is already there.
+		assertTrue(horizontalScrollBar().getValue() > 0);
+	}
+
+	@Test
+	void clicksBesideTheKnobScrollAPage() throws Exception {
+		open(new Provider(new byte[16000]), 0, 300);
+		final int rows = view.getVisibleBytes() / 16;
+		assertEquals(rows - 1, verticalScrollBar().getBlockIncrement(1));
+		resize(200);
+		assertTrue(horizontalScrollBar().getBlockIncrement(1) > 5);
+
+		// More than one row per step
+		open(new Provider(1L << 40), 0, 300);
+		assertEquals(1, verticalScrollBar().getBlockIncrement(1));
+	}
+
+	@Test
+	void clicksBesideTheTextDoNotMoveTheCaret() throws Exception {
+		open(new Provider(new byte[100]), 0, 300);
+		onEdt(() -> view.setSelection(10, 20));
+		mouse(MouseEvent.MOUSE_PRESSED, 20, 12);
+		assertEquals(0, view.getSelectedByteCount());
+		assertEquals(30, view.getCurrentOffset());
+	}
 }
